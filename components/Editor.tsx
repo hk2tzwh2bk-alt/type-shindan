@@ -1,0 +1,935 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { nanoid } from "nanoid";
+import {
+  LIMITS,
+  QuizDefinitionSchema,
+  firstIssueMessage,
+  type ChoiceQuestion,
+  type LikertQuestion,
+  type Question,
+  type QuizDefinition,
+  type QuizType,
+} from "@/lib/schema";
+import type { Warning } from "@/lib/engine";
+import { RateBars } from "./RateBars";
+import { QuizPlayer } from "./QuizPlayer";
+import { useBalance } from "./useBalance";
+
+type Props =
+  | { mode: "new" }
+  | { mode: "edit"; id: string; editKey: string; initial: QuizDefinition; initialPublished: boolean };
+
+type Draft = { def: QuizDefinition; published: boolean; savedAt: number };
+
+const TABS = [
+  { key: "basic", label: "基本情報" },
+  { key: "types", label: "タイプ" },
+  { key: "questions", label: "質問" },
+  { key: "balance", label: "バランス" },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+
+const newId = () => nanoid(8);
+
+function blankQuiz(): QuizDefinition {
+  const a = newId();
+  const b = newId();
+  return {
+    version: 1,
+    title: "",
+    description: "",
+    types: [
+      { id: a, name: "", description: "" },
+      { id: b, name: "", description: "" },
+    ],
+    questions: [{ id: newId(), kind: "likert", text: "", agreeTypeId: a, disagreeTypeId: b, points: 3 }],
+    settings: { standardize: true, balance: false, tieRule: "first" },
+  };
+}
+
+function stripCalibration(def: QuizDefinition): QuizDefinition {
+  const { calibration: _c, ...rest } = def;
+  return rest;
+}
+
+function draftKey(props: Props) {
+  return props.mode === "new" ? "shindan:draft:new" : `shindan:draft:${props.id}`;
+}
+
+function readDraft(key: string): Draft | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Draft;
+    return d && d.def ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+export function Editor(props: Props) {
+  const router = useRouter();
+  const key = draftKey(props);
+  const [def, setDef] = useState<QuizDefinition>(() =>
+    props.mode === "edit" ? stripCalibration(props.initial) : blankQuiz(),
+  );
+  const [published, setPublished] = useState(props.mode === "edit" ? props.initialPublished : true);
+  const [tab, setTab] = useState<TabKey>("basic");
+  const [loaded, setLoaded] = useState(false);
+  const [restorable, setRestorable] = useState<Draft | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string; editKey: string } | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const { result: balance, pending } = useBalance(def);
+
+  // 下書きの読み込み
+  useEffect(() => {
+    const d = readDraft(key);
+    if (d) {
+      if (props.mode === "new") {
+        setDef(d.def);
+        setPublished(d.published);
+      } else if (JSON.stringify(d.def) !== JSON.stringify(stripCalibration(props.initial))) {
+        setRestorable(d);
+      }
+    }
+    setLoaded(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 下書きの自動保存
+  useEffect(() => {
+    if (!loaded || !dirty) return;
+    const t = setTimeout(() => {
+      const d: Draft = { def, published, savedAt: Date.now() };
+      try {
+        localStorage.setItem(key, JSON.stringify(d));
+      } catch {
+        /* 容量オーバーなどは無視 */
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [def, published, loaded, dirty, key]);
+
+  // 保存していない変更があるときは離脱を確認
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirty]);
+
+  function update(fn: (d: QuizDefinition) => QuizDefinition) {
+    setDef((d) => fn(d));
+    setDirty(true);
+    setMessage(null);
+  }
+
+  async function save() {
+    const parsed = QuizDefinitionSchema.safeParse(def);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const where = issue?.path[0];
+      if (where === "types") setTab("types");
+      else if (where === "questions") setTab("questions");
+      else setTab("basic");
+      setMessage({ tone: "error", text: `保存できません:${firstIssueMessage(parsed.error)}` });
+      return;
+    }
+    setSaving(true);
+    setMessage(null);
+    try {
+      const body = JSON.stringify({ definition: parsed.data, published });
+      const res =
+        props.mode === "new"
+          ? await fetch("/api/quizzes", { method: "POST", headers: { "content-type": "application/json" }, body })
+          : await fetch(`/api/quizzes/${encodeURIComponent(props.id)}`, {
+              method: "PUT",
+              headers: { "content-type": "application/json", "x-edit-key": props.editKey },
+              body,
+            });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMessage({ tone: "error", text: data.error ?? `保存できませんでした(${res.status})` });
+        return;
+      }
+      setDirty(false);
+      localStorage.removeItem(key);
+      if (props.mode === "new") {
+        setCreated({ id: data.id, editKey: data.editKey });
+      } else {
+        setMessage({ tone: "ok", text: "保存しました" });
+      }
+    } catch {
+      setMessage({ tone: "error", text: "通信できませんでした。接続を確かめてもう一度保存してください" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const warnings = balance?.warnings ?? [];
+  const typeName = (id: string) => def.types.find((t) => t.id === id)?.name || "(名前なし)";
+  const previewDef = useMemo<QuizDefinition>(
+    () => ({ ...def, calibration: balance?.calibration }),
+    [def, balance],
+  );
+
+  if (created) return <CreatedNotice id={created.id} editKey={created.editKey} onContinue={() => router.replace(`/edit/${created.id}?key=${created.editKey}`)} />;
+
+  return (
+    <div className="mx-auto max-w-3xl px-5 pb-24">
+      <div className="sticky top-0 z-20 -mx-5 mb-6 bg-paper/95 px-5 pt-3 pb-3 backdrop-blur">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs text-mute">{props.mode === "new" ? "新しい診断" : published ? "公開中の診断を編集" : "非公開の診断を編集"}</p>
+            <p className="truncate font-bold">{def.title || "タイトル未設定"}</p>
+          </div>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+            <button className="btn btn-quiet" onClick={() => setPreviewing(true)}>
+              回答してみる
+            </button>
+            <button className="btn btn-primary" onClick={save} disabled={saving}>
+              {saving ? "保存中…" : props.mode === "new" ? "保存してURL発行" : "保存"}
+            </button>
+          </div>
+        </div>
+        <nav className="mt-3 flex gap-1 overflow-x-auto" role="tablist" aria-label="編集する項目">
+          {TABS.map((t) => {
+            const count =
+              t.key === "types" ? def.types.length : t.key === "questions" ? def.questions.length : t.key === "balance" ? warnings.length : null;
+            return (
+              <button
+                key={t.key}
+                role="tab"
+                aria-selected={tab === t.key}
+                onClick={() => setTab(t.key)}
+                className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-bold transition-colors ${
+                  tab === t.key ? "bg-ink text-white" : "text-mute hover:text-ink"
+                }`}
+              >
+                {t.label}
+                {count !== null && count > 0 && (
+                  <span
+                    className={`ml-1.5 tabular-nums ${t.key === "balance" ? (tab === t.key ? "text-marigold" : "text-rose") : "opacity-60"}`}
+                  >
+                    {t.key === "balance" ? `⚠${count}` : count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+        {message && (
+          <p role="status" className={`mt-3 rounded-lg px-3 py-2 text-sm font-bold ${message.tone === "error" ? "bg-rose-soft text-rose" : "bg-cobalt-soft text-cobalt-deep"}`}>
+            {message.text}
+          </p>
+        )}
+      </div>
+
+      {restorable && (
+        <div className="mb-6 rounded-xl border-[1.5px] border-marigold bg-card p-4 text-sm">
+          <p className="font-bold">このブラウザに、保存していない編集内容が残っています。</p>
+          <p className="text-mute">{new Date(restorable.savedAt).toLocaleString("ja-JP")} の下書き</p>
+          <div className="mt-3 flex gap-2">
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                setDef(restorable.def);
+                setPublished(restorable.published);
+                setDirty(true);
+                setRestorable(null);
+              }}
+            >
+              下書きを復元する
+            </button>
+            <button
+              className="btn btn-quiet"
+              onClick={() => {
+                localStorage.removeItem(key);
+                setRestorable(null);
+              }}
+            >
+              下書きを捨てる
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div role="tabpanel">
+        {tab === "basic" && <BasicTab def={def} published={published} update={update} setPublished={(v) => { setPublished(v); setDirty(true); }} />}
+        {tab === "types" && <TypesTab def={def} update={update} />}
+        {tab === "questions" && <QuestionsTab def={def} update={update} />}
+        {tab === "balance" && (
+          <BalanceTab def={def} update={update} balance={balance} pending={pending} typeName={typeName} />
+        )}
+      </div>
+
+      {previewing && <PreviewDialog def={previewDef} onClose={() => setPreviewing(false)} />}
+    </div>
+  );
+}
+
+// ---------------- 基本情報 ----------------
+
+function Label({ children, hint }: { children: React.ReactNode; hint?: string }) {
+  return (
+    <span className="mb-1.5 block">
+      <span className="font-bold">{children}</span>
+      {hint && <span className="ml-2 text-xs text-mute">{hint}</span>}
+    </span>
+  );
+}
+
+function BasicTab({
+  def,
+  published,
+  update,
+  setPublished,
+}: {
+  def: QuizDefinition;
+  published: boolean;
+  update: (fn: (d: QuizDefinition) => QuizDefinition) => void;
+  setPublished: (v: boolean) => void;
+}) {
+  return (
+    <div className="space-y-7">
+      <label className="block">
+        <Label hint={`${def.title.length}/${LIMITS.title}`}>タイトル</Label>
+        <input
+          className="field text-lg font-bold"
+          value={def.title}
+          maxLength={LIMITS.title}
+          placeholder="例:あなたの朝ごはんタイプ診断"
+          onChange={(e) => update((d) => ({ ...d, title: e.target.value }))}
+        />
+      </label>
+      <label className="block">
+        <Label hint={`${def.description.length}/${LIMITS.description}`}>説明</Label>
+        <textarea
+          className="field"
+          rows={3}
+          value={def.description}
+          maxLength={LIMITS.description}
+          placeholder="回答する人が最初に読む説明です"
+          onChange={(e) => update((d) => ({ ...d, description: e.target.value }))}
+        />
+      </label>
+      <fieldset>
+        <Label>同点になったとき</Label>
+        <div className="space-y-2">
+          {(
+            [
+              ["first", "タイプの一覧で先にあるタイプを結果にする"],
+              ["showBoth", "同点のタイプをすべて結果に出す"],
+            ] as const
+          ).map(([v, label]) => (
+            <label key={v} className="flex cursor-pointer items-center gap-2.5">
+              <input
+                type="radio"
+                name="tieRule"
+                className="size-4 accent-cobalt"
+                checked={def.settings.tieRule === v}
+                onChange={() => update((d) => ({ ...d, settings: { ...d.settings, tieRule: v } }))}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <Label>公開</Label>
+        <Toggle
+          checked={published}
+          onChange={setPublished}
+          label="公開URLで回答できるようにする"
+          hint="オフにすると、公開URLを開いた人には「見つかりません」と表示されます"
+        />
+      </fieldset>
+    </div>
+  );
+}
+
+function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3">
+      <span className="relative mt-0.5 inline-flex shrink-0">
+        <input type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span className="h-6 w-11 rounded-full bg-line transition-colors peer-checked:bg-cobalt peer-focus-visible:outline-3 peer-focus-visible:outline-marigold" />
+        <span className="absolute top-0.5 left-0.5 size-5 rounded-full bg-white transition-transform peer-checked:translate-x-5" />
+      </span>
+      <span>
+        <span className="block font-medium">{label}</span>
+        {hint && <span className="block text-sm text-mute">{hint}</span>}
+      </span>
+    </label>
+  );
+}
+
+// ---------------- タイプ ----------------
+
+function countRefs(def: QuizDefinition, typeId: string): number {
+  return def.questions.filter((q) =>
+    q.kind === "likert"
+      ? q.agreeTypeId === typeId || q.disagreeTypeId === typeId
+      : q.options.some((o) => typeId in o.points),
+  ).length;
+}
+
+function removeTypeRefs(q: Question, typeId: string): Question {
+  if (q.kind === "likert") {
+    return {
+      ...q,
+      agreeTypeId: q.agreeTypeId === typeId ? null : q.agreeTypeId,
+      disagreeTypeId: q.disagreeTypeId === typeId ? null : q.disagreeTypeId,
+    };
+  }
+  return {
+    ...q,
+    options: q.options.map((o) => {
+      const { [typeId]: _removed, ...rest } = o.points;
+      return { ...o, points: rest };
+    }),
+  };
+}
+
+function move<T>(arr: T[], i: number, dir: -1 | 1): T[] {
+  const j = i + dir;
+  if (j < 0 || j >= arr.length) return arr;
+  const next = arr.slice();
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
+
+function RowTools({ onUp, onDown, onDelete, deleteLabel }: { onUp?: () => void; onDown?: () => void; onDelete: () => void; deleteLabel: string }) {
+  return (
+    <div className="flex items-center gap-0.5 text-sm">
+      <button className="btn btn-quiet size-8 p-0" onClick={onUp} disabled={!onUp} aria-label="上へ">
+        ↑
+      </button>
+      <button className="btn btn-quiet size-8 p-0" onClick={onDown} disabled={!onDown} aria-label="下へ">
+        ↓
+      </button>
+      <button className="btn btn-danger" onClick={onDelete}>
+        {deleteLabel}
+      </button>
+    </div>
+  );
+}
+
+function TypesTab({ def, update }: { def: QuizDefinition; update: (fn: (d: QuizDefinition) => QuizDefinition) => void }) {
+  const setType = (i: number, patch: Partial<QuizType>) =>
+    update((d) => ({ ...d, types: d.types.map((t, j) => (j === i ? { ...t, ...patch } : t)) }));
+
+  function remove(i: number) {
+    const t = def.types[i];
+    if (def.types.length <= LIMITS.minTypes) {
+      window.alert(`タイプは${LIMITS.minTypes}つ以上必要です`);
+      return;
+    }
+    const n = countRefs(def, t.id);
+    const msg = n > 0 ? `「${t.name || "名前なし"}」は${n}問の質問で使われています。削除すると、その質問からこのタイプへの加点も消えます。削除しますか?` : `「${t.name || "名前なし"}」を削除しますか?`;
+    if (!window.confirm(msg)) return;
+    update((d) => ({ ...d, types: d.types.filter((_, j) => j !== i), questions: d.questions.map((q) => removeTypeRefs(q, t.id)) }));
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-mute">
+        結果として出るタイプです。{LIMITS.minTypes}〜{LIMITS.maxTypes}個まで作れます。同点のときは上にあるタイプが優先されます。
+      </p>
+      <ol className="space-y-4">
+        {def.types.map((t, i) => (
+          <li key={t.id} className="rounded-2xl bg-card p-4 sm:p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-mute tabular-nums">タイプ {i + 1}</span>
+              <RowTools
+                onUp={i > 0 ? () => update((d) => ({ ...d, types: move(d.types, i, -1) })) : undefined}
+                onDown={i < def.types.length - 1 ? () => update((d) => ({ ...d, types: move(d.types, i, 1) })) : undefined}
+                onDelete={() => remove(i)}
+                deleteLabel="削除"
+              />
+            </div>
+            <div className="space-y-3">
+              <input
+                className="field font-bold"
+                aria-label={`タイプ${i + 1}の名前`}
+                value={t.name}
+                maxLength={LIMITS.typeName}
+                placeholder="タイプ名(例:ごはんと味噌汁派)"
+                onChange={(e) => setType(i, { name: e.target.value })}
+              />
+              <textarea
+                className="field text-sm"
+                aria-label={`タイプ${i + 1}の説明`}
+                rows={3}
+                value={t.description}
+                maxLength={LIMITS.typeDescription}
+                placeholder="結果ページに出る説明"
+                onChange={(e) => setType(i, { description: e.target.value })}
+              />
+            </div>
+          </li>
+        ))}
+      </ol>
+      <button
+        className="btn btn-quiet w-full py-3"
+        disabled={def.types.length >= LIMITS.maxTypes}
+        onClick={() => update((d) => ({ ...d, types: [...d.types, { id: newId(), name: "", description: "" }] }))}
+      >
+        タイプを追加
+      </button>
+    </div>
+  );
+}
+
+// ---------------- 質問 ----------------
+
+function TypeSelect({
+  types,
+  value,
+  onChange,
+  label,
+  allowNone,
+}: {
+  types: QuizType[];
+  value: string | null;
+  onChange: (v: string | null) => void;
+  label: string;
+  allowNone?: boolean;
+}) {
+  return (
+    <select className="field" aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
+      {allowNone && <option value="">なし(加点しない)</option>}
+      {types.map((t, i) => (
+        <option key={t.id} value={t.id}>
+          {t.name || `タイプ ${i + 1}`}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function PointsInput({ value, onChange, label, allowNegative }: { value: number; onChange: (v: number) => void; label: string; allowNegative?: boolean }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => {
+    if (Number(text) !== value) setText(String(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return (
+    <input
+      className="field w-24 text-right tabular-nums"
+      type="number"
+      inputMode="decimal"
+      step="0.5"
+      min={allowNegative ? -LIMITS.maxPoints : 0}
+      max={LIMITS.maxPoints}
+      aria-label={label}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        const n = Number(e.target.value);
+        if (e.target.value !== "" && Number.isFinite(n)) {
+          const clamped = Math.max(allowNegative ? -LIMITS.maxPoints : 0, Math.min(LIMITS.maxPoints, n));
+          onChange(clamped);
+        }
+      }}
+    />
+  );
+}
+
+function QuestionsTab({ def, update }: { def: QuizDefinition; update: (fn: (d: QuizDefinition) => QuizDefinition) => void }) {
+  const setQ = (i: number, q: Question) => update((d) => ({ ...d, questions: d.questions.map((x, j) => (j === i ? q : x)) }));
+  const full = def.questions.length >= LIMITS.maxQuestions;
+
+  function addLikert() {
+    update((d) => ({
+      ...d,
+      questions: [
+        ...d.questions,
+        { id: newId(), kind: "likert", text: "", agreeTypeId: d.types[0]?.id ?? null, disagreeTypeId: d.types[1]?.id ?? null, points: 3 },
+      ],
+    }));
+  }
+  function addChoice() {
+    update((d) => ({
+      ...d,
+      questions: [
+        ...d.questions,
+        {
+          id: newId(),
+          kind: "choice",
+          text: "",
+          options: d.types.slice(0, Math.max(2, Math.min(4, d.types.length))).map((t) => ({ id: newId(), label: "", points: { [t.id]: 2 } })),
+        },
+      ],
+    }));
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-mute">
+        {LIMITS.maxQuestions}問まで作れます。回答する人には、この順番で1問ずつ表示されます。
+      </p>
+      <ol className="space-y-4">
+        {def.questions.map((q, i) => (
+          <li key={q.id} className="rounded-2xl bg-card p-4 sm:p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-mute">
+                <span className="tabular-nums">Q{i + 1}</span>
+                <span className="ml-2 rounded-full bg-paper px-2.5 py-0.5 text-xs">{q.kind === "likert" ? "5段階" : "選択肢"}</span>
+              </span>
+              <RowTools
+                onUp={i > 0 ? () => update((d) => ({ ...d, questions: move(d.questions, i, -1) })) : undefined}
+                onDown={i < def.questions.length - 1 ? () => update((d) => ({ ...d, questions: move(d.questions, i, 1) })) : undefined}
+                onDelete={() => {
+                  if (def.questions.length <= 1) return window.alert("質問は1つ以上必要です");
+                  if (window.confirm(`Q${i + 1}を削除しますか?`)) update((d) => ({ ...d, questions: d.questions.filter((_, j) => j !== i) }));
+                }}
+                deleteLabel="削除"
+              />
+            </div>
+            <input
+              className="field mb-4 font-bold"
+              aria-label={`Q${i + 1}の質問文`}
+              value={q.text}
+              maxLength={LIMITS.questionText}
+              placeholder={q.kind === "likert" ? "例:朝起きてすぐにお腹が空いている" : "例:土曜の朝、最初にすることは?"}
+              onChange={(e) => setQ(i, { ...q, text: e.target.value })}
+            />
+            {q.kind === "likert" ? (
+              <LikertEditor q={q} types={def.types} onChange={(nq) => setQ(i, nq)} />
+            ) : (
+              <ChoiceEditor q={q} types={def.types} onChange={(nq) => setQ(i, nq)} />
+            )}
+          </li>
+        ))}
+      </ol>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <button className="btn btn-quiet py-3" disabled={full} onClick={addLikert}>
+          5段階の質問を追加
+        </button>
+        <button className="btn btn-quiet py-3" disabled={full} onClick={addChoice}>
+          選択肢の質問を追加
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function LikertEditor({ q, types, onChange }: { q: LikertQuestion; types: QuizType[]; onChange: (q: LikertQuestion) => void }) {
+  return (
+    <div className="grid gap-3 text-sm sm:grid-cols-[1fr_1fr_auto]">
+      <label>
+        <span className="mb-1 block font-bold text-cobalt">「そう思う」で加点</span>
+        <TypeSelect types={types} value={q.agreeTypeId} allowNone label="そう思う側のタイプ" onChange={(v) => onChange({ ...q, agreeTypeId: v })} />
+      </label>
+      <label>
+        <span className="mb-1 block font-bold text-rose">「そう思わない」で加点</span>
+        <TypeSelect types={types} value={q.disagreeTypeId} allowNone label="そう思わない側のタイプ" onChange={(v) => onChange({ ...q, disagreeTypeId: v })} />
+      </label>
+      <label>
+        <span className="mb-1 block font-bold">一番端の点数</span>
+        <PointsInput value={q.points} label="一番端を選んだときの点数" onChange={(v) => onChange({ ...q, points: v })} />
+      </label>
+      <p className="text-xs text-mute sm:col-span-3">
+        「そう思う」で{q.points}点、「ややそう思う」で{q.points / 2}点。反対側も同じです。
+      </p>
+    </div>
+  );
+}
+
+function ChoiceEditor({ q, types, onChange }: { q: ChoiceQuestion; types: QuizType[]; onChange: (q: ChoiceQuestion) => void }) {
+  const setOpt = (oi: number, patch: Partial<ChoiceQuestion["options"][number]>) =>
+    onChange({ ...q, options: q.options.map((o, j) => (j === oi ? { ...o, ...patch } : o)) });
+
+  return (
+    <div className="space-y-3">
+      {q.options.map((o, oi) => {
+        const entries = Object.entries(o.points);
+        const unused = types.filter((t) => !(t.id in o.points));
+        return (
+          <div key={o.id} className="rounded-xl border-[1.5px] border-line p-3">
+            <div className="flex gap-2">
+              <input
+                className="field"
+                aria-label={`選択肢${oi + 1}`}
+                value={o.label}
+                maxLength={LIMITS.optionLabel}
+                placeholder={`選択肢 ${oi + 1}`}
+                onChange={(e) => setOpt(oi, { label: e.target.value })}
+              />
+              <button
+                className="btn btn-danger shrink-0"
+                aria-label={`選択肢${oi + 1}を削除`}
+                disabled={q.options.length <= LIMITS.minOptions}
+                onClick={() => onChange({ ...q, options: q.options.filter((_, j) => j !== oi) })}
+              >
+                削除
+              </button>
+            </div>
+            <div className="mt-2 space-y-2 pl-1 text-sm">
+              {entries.map(([tid, p]) => (
+                <div key={tid} className="flex items-center gap-2">
+                  <span className="shrink-0 text-mute">加点:</span>
+                  <TypeSelect
+                    types={types.filter((t) => t.id === tid || !(t.id in o.points))}
+                    value={tid}
+                    label="加点するタイプ"
+                    onChange={(v) => {
+                      if (!v) return;
+                      const next = Object.fromEntries(entries.map(([k, val]) => (k === tid ? [v, val] : [k, val])));
+                      setOpt(oi, { points: next });
+                    }}
+                  />
+                  <PointsInput allowNegative value={p} label="点数" onChange={(v) => setOpt(oi, { points: { ...o.points, [tid]: v } })} />
+                  <button
+                    className="btn btn-danger shrink-0 px-2"
+                    aria-label="この加点を外す"
+                    onClick={() => {
+                      const { [tid]: _r, ...rest } = o.points;
+                      setOpt(oi, { points: rest });
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+              {unused.length > 0 && (
+                <button className="text-sm font-bold text-cobalt underline-offset-4 hover:underline" onClick={() => setOpt(oi, { points: { ...o.points, [unused[0].id]: 1 } })}>
+                  ＋ タイプへの加点を追加
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      <button
+        className="btn btn-quiet"
+        disabled={q.options.length >= LIMITS.maxOptions}
+        onClick={() => onChange({ ...q, options: [...q.options, { id: newId(), label: "", points: {} }] })}
+      >
+        選択肢を追加
+      </button>
+    </div>
+  );
+}
+
+// ---------------- バランス ----------------
+
+function warningText(w: Warning, name: (id: string) => string): string {
+  const n = `「${name(w.typeId)}」`;
+  switch (w.kind) {
+    case "noPoints":
+      return `${n}はどの質問からも加点されないので、結果に出ません。質問でこのタイプに点数を設定してください。`;
+    case "unreachable":
+      return `${n}はどんな回答をしても結果に出ません。このタイプへの加点を増やしてください。`;
+    case "tooFrequent":
+      return `${n}が出すぎています(${(w.rate * 100).toFixed(0)}%)。このタイプへの加点を減らすか、バランス調整を使ってください。`;
+    case "tooRare":
+      return `${n}がほとんど出ません(${(w.rate * 100).toFixed(1)}%)。このタイプへの加点を増やすか、バランス調整を使ってください。`;
+  }
+}
+
+function BalanceTab({
+  def,
+  update,
+  balance,
+  pending,
+  typeName,
+}: {
+  def: QuizDefinition;
+  update: (fn: (d: QuizDefinition) => QuizDefinition) => void;
+  balance: ReturnType<typeof useBalance>["result"];
+  pending: boolean;
+  typeName: (id: string) => string;
+}) {
+  const reachable = balance ? def.types.filter((t) => (balance.calibration.std[t.id] ?? 0) > 0) : def.types;
+  const target = reachable.length > 0 ? 1 / reachable.length : undefined;
+  const flagged = new Set(balance?.warnings.map((w) => w.typeId) ?? []);
+  const setSetting = (patch: Partial<QuizDefinition["settings"]>) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
+
+  return (
+    <div className="space-y-8">
+      <section className="rounded-2xl bg-card p-4 sm:p-6">
+        <div className="mb-1 flex items-baseline justify-between gap-3">
+          <h2 className="text-lg font-bold">タイプの出やすさ</h2>
+          <span className="text-xs text-mute" aria-live="polite">
+            {pending ? "計算しています…" : "でたらめに3,000回答えた場合"}
+          </span>
+        </div>
+        <p className="mb-5 text-sm text-mute">
+          点線はすべてのタイプが同じだけ出るときの割合({target ? `${(target * 100).toFixed(0)}%` : "—"})です。
+          {def.settings.balance && "灰色が調整前、青が調整後です。"}
+        </p>
+        {balance ? (
+          <div className={pending ? "opacity-60 transition-opacity" : "transition-opacity"}>
+            <RateBars
+              types={def.types}
+              rate={balance.before}
+              after={def.settings.balance ? balance.after : undefined}
+              target={target}
+              flagged={flagged}
+            />
+          </div>
+        ) : (
+          <div className="h-32 animate-pulse rounded-xl bg-paper" />
+        )}
+      </section>
+
+      <section className="space-y-5">
+        <Toggle
+          checked={def.settings.balance}
+          onChange={(v) => setSetting({ balance: v })}
+          label="バランス調整を使う"
+          hint="出やすいタイプに少し不利、出にくいタイプに少し有利な補正を足して、どのタイプも同じくらい出るようにします。"
+        />
+        <Toggle
+          checked={def.settings.standardize}
+          onChange={(v) => setSetting({ standardize: v })}
+          label="点数の散らばりをそろえる"
+          hint="少ない質問で大きく加点されるタイプと、多くの質問で少しずつ加点されるタイプを、同じ物差しで比べます。"
+        />
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-lg font-bold">気になるところ</h2>
+        {balance && balance.warnings.length === 0 && <p className="text-sm text-mute">いまのところ、偏りや結果に出ないタイプはありません。</p>}
+        <ul className="space-y-2">
+          {balance?.warnings.map((w, i) => (
+            <li key={i} className="rounded-xl border-l-4 border-rose bg-card px-4 py-3 text-sm">
+              {warningText(w, typeName)}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-lg font-bold">タイプごとの最大点</h2>
+        <p className="mb-3 text-sm text-mute">すべての質問でそのタイプに有利な答えを選んだときの点数です。</p>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b-[1.5px] border-ink text-left">
+              <th className="py-2 font-bold">タイプ</th>
+              <th className="py-2 text-right font-bold">最大点</th>
+              <th className="py-2 text-right font-bold">加点する質問</th>
+            </tr>
+          </thead>
+          <tbody>
+            {def.types.map((t) => (
+              <tr key={t.id} className="border-b border-line">
+                <td className="py-2">{t.name || "(名前なし)"}</td>
+                <td className="py-2 text-right tabular-nums">{balance ? balance.maxPoints[t.id] : "—"}</td>
+                <td className="py-2 text-right tabular-nums">{countRefs(def, t.id)}問</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  );
+}
+
+// ---------------- プレビュー ----------------
+
+function PreviewDialog({ def, onClose }: { def: QuizDefinition; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [result, setResult] = useState<string[] | null>(null);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  const types = (result ?? []).map((id) => def.types.find((t) => t.id === id)).filter((t) => t !== undefined);
+
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      className="m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink backdrop:bg-ink/40 sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-2xl"
+    >
+      <div className="flex items-center justify-between border-b border-line px-5 py-3">
+        <span className="text-sm font-bold text-mute">プレビュー(回答は保存されません)</span>
+        <button className="btn btn-quiet py-1.5" onClick={() => ref.current?.close()}>
+          閉じる
+        </button>
+      </div>
+      <div className="px-5 py-8">
+        {result ? (
+          <div className="space-y-6">
+            <p className="font-bold">{types.length > 1 ? "同点でこの2つのタイプです" : "結果"}</p>
+            {types.map((t) => (
+              <div key={t.id}>
+                <p className="font-display text-3xl text-cobalt">{t.name || "(名前なし)"}</p>
+                <p className="mt-3 whitespace-pre-wrap">{t.description}</p>
+              </div>
+            ))}
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                setResult(null);
+                setRound((r) => r + 1);
+              }}
+            >
+              もう一度回答する
+            </button>
+          </div>
+        ) : (
+          <QuizPlayer key={round} def={def} onFinish={setResult} />
+        )}
+      </div>
+    </dialog>
+  );
+}
+
+// ---------------- 作成直後 ----------------
+
+function CreatedNotice({ id, editKey, onContinue }: { id: string; editKey: string; onContinue: () => void }) {
+  const [origin, setOrigin] = useState("");
+  const [copied, setCopied] = useState("");
+  useEffect(() => setOrigin(window.location.origin), []);
+  const editUrl = `${origin}/edit/${id}?key=${editKey}`;
+  const publicUrl = `${origin}/q/${id}`;
+  const copy = async (v: string, which: string) => {
+    try {
+      await navigator.clipboard.writeText(v);
+      setCopied(which);
+    } catch {
+      window.prompt("コピーしてください", v);
+    }
+  };
+  return (
+    <main className="mx-auto max-w-2xl space-y-8 px-5 py-12">
+      <h1 className="font-display text-3xl">診断を公開しました</h1>
+      <section className="space-y-3 rounded-2xl border-[3px] border-marigold bg-card p-5">
+        <h2 className="text-lg font-bold">編集URLを必ず控えてください</h2>
+        <p className="text-sm">
+          このURLを知っている人だけが診断を編集できます。アカウントはないので、なくすと二度と編集できません。メモアプリやブックマークに保存してください。
+        </p>
+        <p className="break-all rounded-lg bg-paper px-3 py-2 text-sm">{editUrl}</p>
+        <button className="btn btn-primary" onClick={() => copy(editUrl, "edit")}>
+          {copied === "edit" ? "コピーしました" : "編集URLをコピー"}
+        </button>
+      </section>
+      <section className="space-y-3">
+        <h2 className="text-lg font-bold">回答してもらうURL</h2>
+        <p className="text-sm text-mute">こちらを友だちやSNSで共有します。</p>
+        <p className="break-all rounded-lg bg-card px-3 py-2 text-sm">{publicUrl}</p>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn btn-quiet" onClick={() => copy(publicUrl, "public")}>
+            {copied === "public" ? "コピーしました" : "公開URLをコピー"}
+          </button>
+          <a className="btn btn-quiet" href={publicUrl} target="_blank" rel="noopener noreferrer">
+            公開ページを開く
+          </a>
+        </div>
+      </section>
+      <button className="btn btn-quiet" onClick={onContinue}>
+        編集を続ける
+      </button>
+    </main>
+  );
+}

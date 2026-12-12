@@ -1,0 +1,32 @@
+import "server-only";
+import { z } from "zod";
+import { QuizDefinitionSchema, firstIssueMessage, type QuizDefinition } from "./schema";
+import { withCalibration } from "./engine";
+
+export const SaveBodySchema = z.object({
+  definition: z.unknown(),
+  published: z.boolean().default(true),
+});
+
+/** 受け取った診断を検証し、サーバー側で calibration を計算し直す */
+export function prepareDefinition(raw: unknown): { ok: true; def: QuizDefinition } | { ok: false; message: string } {
+  const parsed = QuizDefinitionSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, message: firstIssueMessage(parsed.error) };
+  return { ok: true, def: withCalibration(parsed.data) };
+}
+
+export function json(body: unknown, status = 200) {
+  return Response.json(body, { status });
+}
+
+// IPごとの簡易レート制限(サーバーのインスタンスごとに数える)
+const hits = new Map<string, number[]>();
+export function rateLimited(req: Request, limit: number, windowMs: number): boolean {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const now = Date.now();
+  const recent = (hits.get(ip) ?? []).filter((t) => now - t < windowMs);
+  recent.push(now);
+  hits.set(ip, recent);
+  if (hits.size > 5000) hits.clear();
+  return recent.length > limit;
+}

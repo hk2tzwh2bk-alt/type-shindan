@@ -1,0 +1,140 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #e8ebf1;
+  --color-card: #ffffff;
+  --color-ink: #151937;
+  --color-mute: #5b6280;
+  --color-line: #cdd2df;
+  --color-cobalt: #2a47e8;
+  --color-cobalt-deep: #1d33b3;
+  --color-marigold: #ffb81c;
+  --color-rose: #e0466f;
+  --color-rose-soft: #fbe3ea;
+  --color-cobalt-soft: #e2e7fd;
+
+  --font-display: var(--font-dela), "Hiragino Sans", sans-serif;
+  --font-sans: var(--font-zen), "Hiragino Sans", "Noto Sans JP", sans-serif;
+
+  /* 1.25 の比で組んだ文字サイズ */
+  --text-xs: 0.8rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.563rem;
+  --text-2xl: 1.953rem;
+  --text-3xl: 2.441rem;
+  --text-4xl: 3.052rem;
+  --text-5xl: 3.815rem;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  line-height: 1.75;
+  font-feature-settings: "palt" 0;
+  min-height: 100dvh;
+}
+
+h1, h2, h3, .font-display {
+  word-break: auto-phrase;
+  text-wrap: balance;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  font-feature-settings: "palt" 1;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-marigold);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@layer components {
+/* フォーム部品 */
+.field {
+  width: 100%;
+  background: var(--color-card);
+  border: 1.5px solid var(--color-line);
+  border-radius: 10px;
+  padding: 0.55rem 0.75rem;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--color-ink);
+}
+.field:focus {
+  outline: none;
+  border-color: var(--color-cobalt);
+  box-shadow: 0 0 0 3px var(--color-cobalt-soft);
+}
+.field[aria-invalid="true"] {
+  border-color: var(--color-rose);
+}
+textarea.field {
+  resize: vertical;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  padding: 0.6rem 1.25rem;
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  transition: background-color 0.15s, color 0.15s, transform 0.1s;
+  white-space: nowrap;
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.btn-primary {
+  background: var(--color-cobalt);
+  color: white;
+}
+.btn-primary:hover {
+  background: var(--color-cobalt-deep);
+}
+.btn-quiet {
+  background: transparent;
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1.5px var(--color-line);
+}
+.btn-quiet:hover {
+  box-shadow: inset 0 0 0 1.5px var(--color-ink);
+}
+.btn-danger {
+  background: transparent;
+  color: var(--color-rose);
+  padding-inline: 0.6rem;
+}
+.btn-danger:hover {
+  background: var(--color-rose-soft);
+}
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
