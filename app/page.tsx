@@ -131,7 +131,10 @@ export default async function Home({ searchParams }: Props) {
                 <li key={r.id}>
                   <Link href={`/q/${encodeURIComponent(r.id)}`} className="grid grid-cols-[1.75rem_1fr] items-baseline gap-2 px-4 py-3 hover:bg-cobalt-soft">
                     <span className={`font-display text-xl tabular-nums ${i < 3 ? "text-cobalt" : "text-mute"}`}>{i + 1}</span>
-                    <span className="min-w-0 leading-snug font-bold">{r.title}</span>
+                    <span className="min-w-0">
+                      <span className="block leading-snug font-bold">{r.title}</span>
+                      <span className="text-xs text-mute tabular-nums">{r.playCount.toLocaleString("ja-JP")}回答</span>
+                    </span>
                   </Link>
                 </li>
               ))}
