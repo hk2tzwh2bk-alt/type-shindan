@@ -22,5 +22,5 @@ export default async function EditPage({ params, searchParams }: Props) {
       </main>
     );
   }
-  return <Editor mode="edit" id={id} editKey={key} initial={row.definition} initialPublished={row.published} />;
+  return <Editor mode="edit" id={id} editKey={key} initial={row.definition} initialVisibility={row.visibility} />;
 }

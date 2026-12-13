@@ -54,7 +54,11 @@ export function QuizPlayer({ def, quizId, onFinish }: Props) {
       return;
     }
     if (onFinish) onFinish(typeIds);
-    else if (quizId) router.push(resultPath(quizId, typeIds));
+    else if (quizId) {
+      // 回答数を記録する(失敗しても結果表示は止めない)
+      fetch(`/api/quizzes/${encodeURIComponent(quizId)}/play`, { method: "POST", keepalive: true }).catch(() => {});
+      router.push(resultPath(quizId, typeIds));
+    }
   }
 
   if (index < 0) {

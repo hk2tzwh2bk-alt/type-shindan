@@ -12,6 +12,7 @@ import {
   type Question,
   type QuizDefinition,
   type QuizType,
+  type Visibility,
 } from "@/lib/schema";
 import type { Warning } from "@/lib/engine";
 import { RateBars } from "./RateBars";
@@ -20,9 +21,9 @@ import { useBalance } from "./useBalance";
 
 type Props =
   | { mode: "new" }
-  | { mode: "edit"; id: string; editKey: string; initial: QuizDefinition; initialPublished: boolean };
+  | { mode: "edit"; id: string; editKey: string; initial: QuizDefinition; initialVisibility: Visibility };
 
-type Draft = { def: QuizDefinition; published: boolean; savedAt: number };
+type Draft = { def: QuizDefinition; visibility: Visibility; savedAt: number };
 
 const TABS = [
   { key: "basic", label: "基本情報" },
@@ -33,6 +34,13 @@ const TABS = [
 type TabKey = (typeof TABS)[number]["key"];
 
 const newId = () => nanoid(8);
+
+const VISIBILITY_LABEL: Record<Visibility, string> = { public: "公開中", unlisted: "限定公開", private: "非公開" };
+const VISIBILITY_OPTIONS: [Visibility, string, string][] = [
+  ["public", "公開", "「みんなの診断」の一覧と検索に載り、誰でも見つけて回答できます"],
+  ["unlisted", "限定公開", "一覧には載りません。URLを知っている人だけが回答できます"],
+  ["private", "非公開", "誰も回答できません。公開URLを開くと「見つかりません」と表示されます"],
+];
 
 function blankQuiz(): QuizDefinition {
   const a = newId();
@@ -76,7 +84,7 @@ export function Editor(props: Props) {
   const [def, setDef] = useState<QuizDefinition>(() =>
     props.mode === "edit" ? stripCalibration(props.initial) : blankQuiz(),
   );
-  const [published, setPublished] = useState(props.mode === "edit" ? props.initialPublished : true);
+  const [visibility, setVisibility] = useState<Visibility>(props.mode === "edit" ? props.initialVisibility : "public");
   const [tab, setTab] = useState<TabKey>("basic");
   const [loaded, setLoaded] = useState(false);
   const [restorable, setRestorable] = useState<Draft | null>(null);
@@ -93,7 +101,7 @@ export function Editor(props: Props) {
     if (d) {
       if (props.mode === "new") {
         setDef(d.def);
-        setPublished(d.published);
+        setVisibility(d.visibility ?? "public");
       } else if (JSON.stringify(d.def) !== JSON.stringify(stripCalibration(props.initial))) {
         setRestorable(d);
       }
@@ -106,7 +114,7 @@ export function Editor(props: Props) {
   useEffect(() => {
     if (!loaded || !dirty) return;
     const t = setTimeout(() => {
-      const d: Draft = { def, published, savedAt: Date.now() };
+      const d: Draft = { def, visibility, savedAt: Date.now() };
       try {
         localStorage.setItem(key, JSON.stringify(d));
       } catch {
@@ -114,7 +122,7 @@ export function Editor(props: Props) {
       }
     }, 300);
     return () => clearTimeout(t);
-  }, [def, published, loaded, dirty, key]);
+  }, [def, visibility, loaded, dirty, key]);
 
   // 保存していない変更があるときは離脱を確認
   useEffect(() => {
@@ -144,7 +152,7 @@ export function Editor(props: Props) {
     setSaving(true);
     setMessage(null);
     try {
-      const body = JSON.stringify({ definition: parsed.data, published });
+      const body = JSON.stringify({ definition: parsed.data, visibility });
       const res =
         props.mode === "new"
           ? await fetch("/api/quizzes", { method: "POST", headers: { "content-type": "application/json" }, body })
@@ -179,14 +187,14 @@ export function Editor(props: Props) {
     [def, balance],
   );
 
-  if (created) return <CreatedNotice id={created.id} editKey={created.editKey} onContinue={() => router.replace(`/edit/${created.id}?key=${created.editKey}`)} />;
+  if (created) return <CreatedNotice id={created.id} editKey={created.editKey} visibility={visibility} onContinue={() => router.replace(`/edit/${created.id}?key=${created.editKey}`)} />;
 
   return (
     <div className="mx-auto max-w-3xl px-5 pb-24">
       <div className="sticky top-0 z-20 -mx-5 mb-6 bg-paper/95 px-5 pt-3 pb-3 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs text-mute">{props.mode === "new" ? "新しい診断" : published ? "公開中の診断を編集" : "非公開の診断を編集"}</p>
+            <p className="text-xs text-mute">{props.mode === "new" ? "新しい診断" : `${VISIBILITY_LABEL[visibility]}の診断を編集`}</p>
             <p className="truncate font-bold">{def.title || "タイトル未設定"}</p>
           </div>
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
@@ -240,7 +248,7 @@ export function Editor(props: Props) {
               className="btn btn-primary"
               onClick={() => {
                 setDef(restorable.def);
-                setPublished(restorable.published);
+                setVisibility(restorable.visibility ?? "public");
                 setDirty(true);
                 setRestorable(null);
               }}
@@ -261,7 +269,7 @@ export function Editor(props: Props) {
       )}
 
       <div role="tabpanel">
-        {tab === "basic" && <BasicTab def={def} published={published} update={update} setPublished={(v) => { setPublished(v); setDirty(true); }} />}
+        {tab === "basic" && <BasicTab def={def} visibility={visibility} update={update} setVisibility={(v) => { setVisibility(v); setDirty(true); }} />}
         {tab === "types" && <TypesTab def={def} update={update} />}
         {tab === "questions" && <QuestionsTab def={def} update={update} />}
         {tab === "balance" && (
@@ -287,14 +295,14 @@ function Label({ children, hint }: { children: React.ReactNode; hint?: string })
 
 function BasicTab({
   def,
-  published,
+  visibility,
   update,
-  setPublished,
+  setVisibility,
 }: {
   def: QuizDefinition;
-  published: boolean;
+  visibility: Visibility;
   update: (fn: (d: QuizDefinition) => QuizDefinition) => void;
-  setPublished: (v: boolean) => void;
+  setVisibility: (v: Visibility) => void;
 }) {
   return (
     <div className="space-y-7">
@@ -342,13 +350,24 @@ function BasicTab({
         </div>
       </fieldset>
       <fieldset>
-        <Label>公開</Label>
-        <Toggle
-          checked={published}
-          onChange={setPublished}
-          label="公開URLで回答できるようにする"
-          hint="オフにすると、公開URLを開いた人には「見つかりません」と表示されます"
-        />
+        <Label>公開範囲</Label>
+        <div className="space-y-3">
+          {VISIBILITY_OPTIONS.map(([v, label, hint]) => (
+            <label key={v} className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="radio"
+                name="visibility"
+                className="mt-1.5 size-4 shrink-0 accent-cobalt"
+                checked={visibility === v}
+                onChange={() => setVisibility(v)}
+              />
+              <span>
+                <span className="block font-medium">{label}</span>
+                <span className="block text-sm text-mute">{hint}</span>
+              </span>
+            </label>
+          ))}
+        </div>
       </fieldset>
     </div>
   );
@@ -887,7 +906,7 @@ function PreviewDialog({ def, onClose }: { def: QuizDefinition; onClose: () => v
 
 // ---------------- 作成直後 ----------------
 
-function CreatedNotice({ id, editKey, onContinue }: { id: string; editKey: string; onContinue: () => void }) {
+function CreatedNotice({ id, editKey, visibility, onContinue }: { id: string; editKey: string; visibility: Visibility; onContinue: () => void }) {
   const [origin, setOrigin] = useState("");
   const [copied, setCopied] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
@@ -903,7 +922,7 @@ function CreatedNotice({ id, editKey, onContinue }: { id: string; editKey: strin
   };
   return (
     <main className="mx-auto max-w-2xl space-y-8 px-5 py-12">
-      <h1 className="font-display text-3xl">診断を公開しました</h1>
+      <h1 className="font-display text-3xl">診断を保存しました</h1>
       <section className="space-y-3 rounded-2xl border-[3px] border-marigold bg-card p-5">
         <h2 className="text-lg font-bold">編集URLを必ず控えてください</h2>
         <p className="text-sm">
@@ -916,7 +935,13 @@ function CreatedNotice({ id, editKey, onContinue }: { id: string; editKey: strin
       </section>
       <section className="space-y-3">
         <h2 className="text-lg font-bold">回答してもらうURL</h2>
-        <p className="text-sm text-mute">こちらを友だちやSNSで共有します。</p>
+        <p className="text-sm text-mute">
+          {visibility === "public"
+            ? "「みんなの診断」の一覧にも載りました。友だちやSNSに配るときはこのURLを共有します。"
+            : visibility === "unlisted"
+              ? "限定公開なので一覧には載りません。このURLを知っている人だけが回答できます。"
+              : "非公開なので、まだ誰も回答できません。公開範囲を変えると回答できるようになります。"}
+        </p>
         <p className="break-all rounded-lg bg-card px-3 py-2 text-sm">{publicUrl}</p>
         <div className="flex flex-wrap gap-2">
           <button className="btn btn-quiet" onClick={() => copy(publicUrl, "public")}>

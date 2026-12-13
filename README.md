@@ -2,7 +2,8 @@
 
 タイプと質問と点数を決めるだけで、タイプ診断を作ってURLで配れるWebアプリ。
 
-- 作る人:ログイン不要。保存すると公開URLと編集URL(編集キー付き)が発行される
+- みんなの診断:公開された診断を新着順・回答の多い順で一覧でき、タイトルと説明で検索できる
+- 作る人:ログイン不要。保存すると公開URLと編集URL(編集キー付き)が発行される。公開範囲は「公開(一覧に載る)」「限定公開(URLを知っている人だけ)」「非公開」
 - 答える人:ログイン不要で回答し、結果URLをSNSに共有できる
 - 作成画面で、ランダム回答3,000回のシミュレーションによるタイプの出現率と警告を表示し、バランス調整(補正値)をかけられる
 
@@ -22,7 +23,7 @@
 
 `supabase/migrations/` のSQLで `public.shindan_quizzes` と4つの関数を作る。
 テーブルは RLS をオンにしてポリシーを作らず、公開キー(anon / publishable)からは直接読み書きできない。
-読み書きは `shindan_create` / `shindan_update` / `shindan_get` / `shindan_get_for_edit` だけを通し、
+読み書きは `shindan_create` / `shindan_update` / `shindan_get` / `shindan_get_for_edit` / `shindan_list` / `shindan_record_play` だけを通し、
 編集キーは関数の中で SHA-256 にしてから照合する。DBには編集キーのハッシュだけが残る。
 そのため、サーバーに置くのは公開キーだけでよく、サービスロールキーは不要。
 
@@ -65,5 +66,4 @@ DBを設定しなくても、サンプル診断(`/q/sample-asagohan`, `/q/sample
 
 - 実際の回答データの集計(`results` テーブル)
 - OGP画像の自動生成、タイプ画像
-- 診断の一覧・検索
 - 管理者が不適切な診断を非公開にする画面(今はSupabaseのテーブルで `published` を false にする)

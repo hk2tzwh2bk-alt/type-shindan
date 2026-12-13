@@ -111,6 +111,9 @@ export type Calibration = z.infer<typeof CalibrationSchema>;
 export type QuizSettings = z.infer<typeof SettingsSchema>;
 export type QuizDefinition = z.infer<typeof QuizDefinitionSchema>;
 
+/** 公開範囲。public = みんなの診断の一覧に載る、unlisted = URLを知っている人だけ、private = 非公開 */
+export type Visibility = "public" | "unlisted" | "private";
+
 /** 回答: likert は +2〜−2 の数値、choice は選択肢ID */
 export type Answers = Record<string, number | string>;
 

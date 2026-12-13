@@ -37,7 +37,7 @@ export async function PUT(req: Request, { params }: Ctx) {
   const prepared = prepareDefinition(body.data.definition);
   if (!prepared.ok) return json({ error: prepared.message }, 400);
   try {
-    const ok = await updateQuiz(id, key, prepared.def, body.data.published);
+    const ok = await updateQuiz(id, key, prepared.def, body.data.visibility);
     if (!ok) return json({ error: "編集URLが正しくありません" }, 403);
   } catch (e) {
     console.error(e);

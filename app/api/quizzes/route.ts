@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const id = nanoid(10);
   const editKey = nanoid(32);
   try {
-    await createQuiz(id, editKey, prepared.def, body.data.published);
+    await createQuiz(id, editKey, prepared.def, body.data.visibility);
   } catch (e) {
     console.error(e);
     return json({ error: "保存できませんでした。時間をおいてもう一度試してください" }, 500);

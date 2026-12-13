@@ -5,7 +5,7 @@ import { withCalibration } from "./engine";
 
 export const SaveBodySchema = z.object({
   definition: z.unknown(),
-  published: z.boolean().default(true),
+  visibility: z.enum(["public", "unlisted", "private"]).default("public"),
 });
 
 /** 受け取った診断を検証し、サーバー側で calibration を計算し直す */

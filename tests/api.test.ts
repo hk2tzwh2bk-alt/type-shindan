@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SAMPLES } from "@/lib/samples";
 
 vi.mock("server-only", () => ({}));
-const store = new Map<string, { key: string; def: unknown; published: boolean }>();
+const store = new Map<string, { key: string; def: unknown; visibility: string }>();
 vi.mock("@/lib/db", () => ({
   dbConfigured: () => true,
-  createQuiz: async (id: string, key: string, def: unknown, published: boolean) => void store.set(id, { key, def, published }),
-  updateQuiz: async (id: string, key: string, def: unknown, published: boolean) => {
+  createQuiz: async (id: string, key: string, def: unknown, visibility: string) => void store.set(id, { key, def, visibility }),
+  updateQuiz: async (id: string, key: string, def: unknown, visibility: string) => {
     const row = store.get(id);
     if (!row || row.key !== key) return false;
-    store.set(id, { key, def, published });
+    store.set(id, { key, def, visibility });
     return true;
   },
   getPublishedQuiz: async () => null,
@@ -30,7 +30,7 @@ describe("API", () => {
   beforeEach(() => store.clear());
 
   it("作成すると ID と編集キーを返し、calibration を埋めて保存する", async () => {
-    const res = await POST(req("POST", { definition: SAMPLES["sample-asagohan"], published: true }));
+    const res = await POST(req("POST", { definition: SAMPLES["sample-asagohan"], visibility: "public" }));
     expect(res.status).toBe(201);
     const data = await res.json();
     expect(data.id).toMatch(/^[\w-]{10}$/);
@@ -46,7 +46,7 @@ describe("API", () => {
   it("編集キーが違うと PUT は 403、正しければ 200", async () => {
     const created = await (await POST(req("POST", { definition: SAMPLES["sample-asagohan"] }))).json();
     const ctx = { params: Promise.resolve({ id: created.id }) };
-    const body = { definition: { ...SAMPLES["sample-asagohan"], title: "変更" }, published: true };
+    const body = { definition: { ...SAMPLES["sample-asagohan"], title: "変更" }, visibility: "public" };
     expect((await PUT(req("PUT", body, { "x-edit-key": "wrong" }), ctx)).status).toBe(403);
     expect((await PUT(req("PUT", body), ctx)).status).toBe(403);
     expect((await PUT(req("PUT", body, { "x-edit-key": created.editKey }), ctx)).status).toBe(200);
