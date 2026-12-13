@@ -184,7 +184,7 @@ function EmptyState({ title, body, showSamples }: { title: string; body: string;
 const STEPS = [
   { title: "タイプを決める", body: "結果として出したいタイプを2〜20個。名前と説明を書きます。" },
   { title: "質問と点数を書く", body: "5段階か選択肢の質問を作り、答えごとにどのタイプに何点入るかを決めます。" },
-  { title: "公開する", body: "保存するとこのページに並びます。URLだけで配る限定公開にもできます。" },
+  { title: "公開する", body: "保存するとこのページに並びます。作った診断はマイページからいつでも編集できます。" },
 ];
 
 function CreatorSection() {
@@ -195,7 +195,7 @@ function CreatorSection() {
       <div>
         <h2 className="font-display text-2xl leading-tight sm:text-3xl">あなたも診断を作れます</h2>
         <p className="mt-4 max-w-[30em] leading-relaxed">
-          ログインはいりません。作っている途中で、どのタイプがどれくらい出るかを確かめられるので、ひとつのタイプばかり出る診断になりません。
+          Googleアカウントでログインすれば作れます。作っている途中で、どのタイプがどれくらい出るかを確かめられるので、ひとつのタイプばかり出る診断になりません。
         </p>
         <ol className="mt-7 space-y-5">
           {STEPS.map((s, i) => (

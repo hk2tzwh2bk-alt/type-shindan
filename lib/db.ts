@@ -2,40 +2,44 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { QuizDefinitionSchema, type QuizDefinition, type Visibility } from "./schema";
 import { SAMPLES } from "./samples";
+import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "./supabase/env";
+import { createSupabaseServer } from "./supabase/server";
 
-let client: SupabaseClient | null = null;
+let anonClient: SupabaseClient | null = null;
 
 export function dbConfigured(): boolean {
-  return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY);
+  return supabaseConfigured();
 }
 
-function db(): SupabaseClient {
-  if (!dbConfigured()) throw new Error("SUPABASE_URL と SUPABASE_PUBLISHABLE_KEY が設定されていません");
-  if (!client) {
-    client = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
+/** ログインしていない立場で呼ぶクライアント(公開データの読み取り用) */
+function anon(): SupabaseClient {
+  if (!dbConfigured()) throw new Error("Supabase の URL と公開キーが設定されていません");
+  if (!anonClient) {
+    anonClient = createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
   }
-  return client;
+  return anonClient;
 }
-
-/** 公開中の診断を取得する。サンプル診断はDBを見ない */
-export async function getPublishedQuiz(id: string): Promise<QuizDefinition | null> {
-  if (id in SAMPLES) return SAMPLES[id];
-  if (!dbConfigured()) return null;
-  const { data, error } = await db().rpc("shindan_get", { p_id: id });
-  if (error) throw error;
-  if (!data) return null;
-  const parsed = QuizDefinitionSchema.safeParse(data);
-  return parsed.success ? parsed.data : null;
-}
-
 
 export function toFlags(v: Visibility) {
   return { published: v !== "private", listed: v === "public" };
 }
 export function fromFlags(published: boolean, listed: boolean): Visibility {
   return !published ? "private" : listed ? "public" : "unlisted";
+}
+
+// ---------- 公開データ ----------
+
+/** 公開中の診断を取得する。サンプル診断はDBを見ない */
+export async function getPublishedQuiz(id: string): Promise<QuizDefinition | null> {
+  if (id in SAMPLES) return SAMPLES[id];
+  if (!dbConfigured()) return null;
+  const { data, error } = await anon().rpc("shindan_get", { p_id: id });
+  if (error) throw error;
+  if (!data) return null;
+  const parsed = QuizDefinitionSchema.safeParse(data);
+  return parsed.success ? parsed.data : null;
 }
 
 export type QuizSummary = {
@@ -55,7 +59,7 @@ export async function listQuizzes(opts: {
   offset?: number;
 }): Promise<QuizSummary[]> {
   if (!dbConfigured()) return [];
-  const { data, error } = await db().rpc("shindan_list", {
+  const { data, error } = await anon().rpc("shindan_list", {
     p_sort: opts.sort,
     p_query: opts.query?.trim().slice(0, 60) ?? "",
     p_limit: opts.limit,
@@ -75,15 +79,15 @@ export async function listQuizzes(opts: {
 
 export async function recordPlay(id: string) {
   if (!dbConfigured() || id in SAMPLES) return;
-  const { error } = await db().rpc("shindan_record_play", { p_id: id });
+  const { error } = await anon().rpc("shindan_record_play", { p_id: id });
   if (error) throw error;
 }
 
-export async function getQuizForEdit(
-  id: string,
-  editKey: string,
-): Promise<{ definition: QuizDefinition; visibility: Visibility } | null> {
-  const { data, error } = await db().rpc("shindan_get_for_edit", { p_id: id, p_edit_key: editKey });
+// ---------- ログイン中の作成者だけができること ----------
+
+export async function getQuizForEdit(id: string): Promise<{ definition: QuizDefinition; visibility: Visibility } | null> {
+  const db = await createSupabaseServer();
+  const { data, error } = await db.rpc("shindan_get_for_edit", { p_id: id });
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : null;
   if (!row) return null;
@@ -92,11 +96,36 @@ export async function getQuizForEdit(
   return { definition: parsed.data, visibility: fromFlags(Boolean(row.published), Boolean(row.listed)) };
 }
 
-export async function createQuiz(id: string, editKey: string, def: QuizDefinition, visibility: Visibility) {
+export type MyQuiz = {
+  id: string;
+  title: string;
+  visibility: Visibility;
+  typeCount: number;
+  questionCount: number;
+  playCount: number;
+  updatedAt: string;
+};
+
+export async function listMyQuizzes(): Promise<MyQuiz[]> {
+  const db = await createSupabaseServer();
+  const { data, error } = await db.rpc("shindan_my_list");
+  if (error) throw error;
+  return (data ?? []).map((r: Record<string, unknown>) => ({
+    id: String(r.id),
+    title: String(r.title ?? ""),
+    visibility: fromFlags(Boolean(r.published), Boolean(r.listed)),
+    typeCount: Number(r.type_count ?? 0),
+    questionCount: Number(r.question_count ?? 0),
+    playCount: Number(r.play_count ?? 0),
+    updatedAt: String(r.updated_at ?? ""),
+  }));
+}
+
+export async function createQuiz(id: string, def: QuizDefinition, visibility: Visibility) {
+  const db = await createSupabaseServer();
   const f = toFlags(visibility);
-  const { error } = await db().rpc("shindan_create", {
+  const { error } = await db.rpc("shindan_create", {
     p_id: id,
-    p_edit_key: editKey,
     p_definition: def,
     p_published: f.published,
     p_listed: f.listed,
@@ -104,15 +133,24 @@ export async function createQuiz(id: string, editKey: string, def: QuizDefinitio
   if (error) throw error;
 }
 
-export async function updateQuiz(id: string, editKey: string, def: QuizDefinition, visibility: Visibility): Promise<boolean> {
+/** 作成者でなければ false */
+export async function updateQuiz(id: string, def: QuizDefinition, visibility: Visibility): Promise<boolean> {
+  const db = await createSupabaseServer();
   const f = toFlags(visibility);
-  const { data, error } = await db().rpc("shindan_update", {
+  const { data, error } = await db.rpc("shindan_update", {
     p_id: id,
-    p_edit_key: editKey,
     p_definition: def,
     p_published: f.published,
     p_listed: f.listed,
   });
+  if (error) throw error;
+  return data === true;
+}
+
+/** 作成者でなければ false */
+export async function deleteQuiz(id: string): Promise<boolean> {
+  const db = await createSupabaseServer();
+  const { data, error } = await db.rpc("shindan_delete", { p_id: id });
   if (error) throw error;
   return data === true;
 }

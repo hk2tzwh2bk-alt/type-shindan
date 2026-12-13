@@ -3,7 +3,7 @@
 タイプと質問と点数を決めるだけで、タイプ診断を作ってURLで配れるWebアプリ。
 
 - みんなの診断:公開された診断を新着順・回答の多い順で一覧でき、タイトルと説明で検索できる
-- 作る人:ログイン不要。保存すると公開URLと編集URL(編集キー付き)が発行される。公開範囲は「公開(一覧に載る)」「限定公開(URLを知っている人だけ)」「非公開」
+- 作る人:Googleでログインして作る。作った診断はマイページから編集・削除できる。公開範囲は「公開(一覧に載る)」「限定公開(URLを知っている人だけ)」「非公開」
 - 答える人:ログイン不要で回答し、結果URLをSNSに共有できる
 - 作成画面で、ランダム回答3,000回のシミュレーションによるタイプの出現率と警告を表示し、バランス調整(補正値)をかけられる
 
@@ -19,18 +19,20 @@
 | シミュレーション | Web Worker (`workers/balance.worker.ts`) |
 | テスト | Vitest |
 
-### データベース
+### データベースとログイン
 
-`supabase/migrations/` のSQLで `public.shindan_quizzes` と4つの関数を作る。
-テーブルは RLS をオンにしてポリシーを作らず、公開キー(anon / publishable)からは直接読み書きできない。
-読み書きは `shindan_create` / `shindan_update` / `shindan_get` / `shindan_get_for_edit` / `shindan_list` / `shindan_record_play` だけを通し、
-編集キーは関数の中で SHA-256 にしてから照合する。DBには編集キーのハッシュだけが残る。
-そのため、サーバーに置くのは公開キーだけでよく、サービスロールキーは不要。
+`supabase/migrations/` のSQLで `public.shindan_quizzes` と関数を作る。
+テーブルは RLS をオンにしてポリシーを作らず、公開キーからは直接読み書きできない。読み書きは関数だけを通す。
+
+- 誰でも呼べる:`shindan_get`(公開中の診断)、`shindan_list`(一覧・検索)、`shindan_record_play`(回答数)
+- ログイン中だけ:`shindan_create` / `shindan_update` / `shindan_delete` / `shindan_get_for_edit` / `shindan_my_list`。どれも `auth.uid()` が作成者と一致する行だけを扱う
+
+ログインは Supabase Auth の Google ログイン(`@supabase/ssr` で Cookie にセッションを持つ)。
 
 ## 開発
 
 ```bash
-cp .env.example .env.local   # SUPABASE_URL と SUPABASE_PUBLISHABLE_KEY を書く
+cp .env.example .env.local   # NEXT_PUBLIC_SUPABASE_URL と NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY を書く
 npm install
 npm run dev
 npm test
@@ -42,11 +44,17 @@ DBを設定しなくても、サンプル診断(`/q/sample-asagohan`, `/q/sample
 
 1. Vercelで「Add New → Project」からこのリポジトリをインポートする(Framework Preset は Next.js のまま)
 2. Environment Variables に次を設定する
-   - `SUPABASE_URL`
-   - `SUPABASE_PUBLISHABLE_KEY`
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
    - `NEXT_PUBLIC_SITE_URL`(任意。独自ドメインを使う場合。OGPの絶対URLに使う)
    - `NEXT_PUBLIC_REPORT_URL`(任意。不適切な診断の報告先。設定するとフッターに報告リンクが出る)
 3. Deploy
+
+### Googleログインの設定
+
+1. Google Cloud Console の「APIとサービス → 認証情報」で OAuth クライアントID(ウェブアプリケーション)を作る。承認済みのリダイレクトURIは `https://<SupabaseのプロジェクトID>.supabase.co/auth/v1/callback`
+2. Supabase の Authentication → Sign In / Providers → Google を有効にし、クライアントIDとシークレットを入れる
+3. Supabase の Authentication → URL Configuration で、Site URL に本番のURL、Redirect URLs に `https://<本番のドメイン>/auth/callback` と `http://localhost:3000/auth/callback` を入れる
 
 ## 採点の仕組み
 

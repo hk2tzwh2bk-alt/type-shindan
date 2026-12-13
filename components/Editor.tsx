@@ -21,7 +21,7 @@ import { useBalance } from "./useBalance";
 
 type Props =
   | { mode: "new" }
-  | { mode: "edit"; id: string; editKey: string; initial: QuizDefinition; initialVisibility: Visibility };
+  | { mode: "edit"; id: string; initial: QuizDefinition; initialVisibility: Visibility; justCreated?: boolean };
 
 type Draft = { def: QuizDefinition; visibility: Visibility; savedAt: number };
 
@@ -91,7 +91,6 @@ export function Editor(props: Props) {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
-  const [created, setCreated] = useState<{ id: string; editKey: string } | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const { result: balance, pending } = useBalance(def);
 
@@ -158,7 +157,7 @@ export function Editor(props: Props) {
           ? await fetch("/api/quizzes", { method: "POST", headers: { "content-type": "application/json" }, body })
           : await fetch(`/api/quizzes/${encodeURIComponent(props.id)}`, {
               method: "PUT",
-              headers: { "content-type": "application/json", "x-edit-key": props.editKey },
+              headers: { "content-type": "application/json" },
               body,
             });
       const data = await res.json().catch(() => ({}));
@@ -169,7 +168,7 @@ export function Editor(props: Props) {
       setDirty(false);
       localStorage.removeItem(key);
       if (props.mode === "new") {
-        setCreated({ id: data.id, editKey: data.editKey });
+        router.replace(`/edit/${encodeURIComponent(data.id)}?created=1`);
       } else {
         setMessage({ tone: "ok", text: "保存しました" });
       }
@@ -187,8 +186,6 @@ export function Editor(props: Props) {
     [def, balance],
   );
 
-  if (created) return <CreatedNotice id={created.id} editKey={created.editKey} visibility={visibility} onContinue={() => router.replace(`/edit/${created.id}?key=${created.editKey}`)} />;
-
   return (
     <div className="mx-auto max-w-3xl px-5 pb-24">
       <div className="sticky top-0 z-20 -mx-5 mb-6 bg-paper/95 px-5 pt-3 pb-3 backdrop-blur">
@@ -202,7 +199,7 @@ export function Editor(props: Props) {
               回答してみる
             </button>
             <button className="btn btn-primary" onClick={save} disabled={saving}>
-              {saving ? "保存中…" : props.mode === "new" ? "保存してURL発行" : "保存"}
+              {saving ? "保存中…" : "保存"}
             </button>
           </div>
         </div>
@@ -238,6 +235,8 @@ export function Editor(props: Props) {
           </p>
         )}
       </div>
+
+      {props.mode === "edit" && <SharePanel id={props.id} visibility={props.initialVisibility} justCreated={props.justCreated} />}
 
       {restorable && (
         <div className="mb-6 rounded-xl border-[1.5px] border-marigold bg-card p-4 text-sm">
@@ -904,57 +903,59 @@ function PreviewDialog({ def, onClose }: { def: QuizDefinition; onClose: () => v
   );
 }
 
-// ---------------- 作成直後 ----------------
+// ---------------- 公開URL ----------------
 
-function CreatedNotice({ id, editKey, visibility, onContinue }: { id: string; editKey: string; visibility: Visibility; onContinue: () => void }) {
+function SharePanel({ id, visibility, justCreated }: { id: string; visibility: Visibility; justCreated?: boolean }) {
   const [origin, setOrigin] = useState("");
-  const [copied, setCopied] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(Boolean(justCreated));
   useEffect(() => setOrigin(window.location.origin), []);
-  const editUrl = `${origin}/edit/${id}?key=${editKey}`;
   const publicUrl = `${origin}/q/${id}`;
-  const copy = async (v: string, which: string) => {
+  const copy = async () => {
     try {
-      await navigator.clipboard.writeText(v);
-      setCopied(which);
+      await navigator.clipboard.writeText(publicUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt("コピーしてください", v);
+      window.prompt("コピーしてください", publicUrl);
     }
   };
-  return (
-    <main className="mx-auto max-w-2xl space-y-8 px-5 py-12">
-      <h1 className="font-display text-3xl">診断を保存しました</h1>
-      <section className="space-y-3 rounded-2xl border-[3px] border-marigold bg-card p-5">
-        <h2 className="text-lg font-bold">編集URLを必ず控えてください</h2>
-        <p className="text-sm">
-          このURLを知っている人だけが診断を編集できます。アカウントはないので、なくすと二度と編集できません。メモアプリやブックマークに保存してください。
-        </p>
-        <p className="break-all rounded-lg bg-paper px-3 py-2 text-sm">{editUrl}</p>
-        <button className="btn btn-primary" onClick={() => copy(editUrl, "edit")}>
-          {copied === "edit" ? "コピーしました" : "編集URLをコピー"}
+  const note =
+    visibility === "public"
+      ? "トップページの一覧にも載っています。"
+      : visibility === "unlisted"
+        ? "限定公開なので一覧には載りません。このURLを知っている人だけが回答できます。"
+        : "非公開なので、まだ誰も回答できません。基本情報で公開範囲を変えて保存すると回答できるようになります。";
+  if (!open) {
+    return (
+      <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span className="text-mute">回答用URL</span>
+        <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="break-all font-medium underline underline-offset-4">
+          {publicUrl.replace(/^https?:\/\//, "")}
+        </a>
+        <button className="font-bold text-cobalt" onClick={copy}>
+          {copied ? "コピーしました" : "コピー"}
         </button>
-      </section>
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold">回答してもらうURL</h2>
-        <p className="text-sm text-mute">
-          {visibility === "public"
-            ? "「みんなの診断」の一覧にも載りました。友だちやSNSに配るときはこのURLを共有します。"
-            : visibility === "unlisted"
-              ? "限定公開なので一覧には載りません。このURLを知っている人だけが回答できます。"
-              : "非公開なので、まだ誰も回答できません。公開範囲を変えると回答できるようになります。"}
-        </p>
-        <p className="break-all rounded-lg bg-card px-3 py-2 text-sm">{publicUrl}</p>
-        <div className="flex flex-wrap gap-2">
-          <button className="btn btn-quiet" onClick={() => copy(publicUrl, "public")}>
-            {copied === "public" ? "コピーしました" : "公開URLをコピー"}
-          </button>
-          <a className="btn btn-quiet" href={publicUrl} target="_blank" rel="noopener noreferrer">
-            公開ページを開く
-          </a>
-        </div>
-      </section>
-      <button className="btn btn-quiet" onClick={onContinue}>
-        編集を続ける
-      </button>
-    </main>
+      </div>
+    );
+  }
+  return (
+    <section className="mb-8 space-y-3 rounded-2xl border-[3px] border-marigold bg-card p-5">
+      <h2 className="text-lg font-bold">診断を保存しました</h2>
+      <p className="text-sm">{note}友だちやSNSに配るときは、このURLを共有してください。</p>
+      <p className="break-all rounded-lg bg-paper px-3 py-2 text-sm">{publicUrl}</p>
+      <div className="flex flex-wrap gap-2">
+        <button className="btn btn-primary" onClick={copy}>
+          {copied ? "コピーしました" : "回答用URLをコピー"}
+        </button>
+        <a className="btn btn-quiet" href={publicUrl} target="_blank" rel="noopener noreferrer">
+          公開ページを開く
+        </a>
+        <button className="btn btn-quiet" onClick={() => setOpen(false)}>
+          閉じる
+        </button>
+      </div>
+      <p className="text-xs text-mute">この診断はマイページからいつでも編集できます。</p>
+    </section>
   );
 }
