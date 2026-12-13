@@ -9,10 +9,13 @@ export function GoogleLoginButton({ next }: { next: string }) {
   async function login() {
     setBusy(true);
     setError("");
-    const supabase = createSupabaseBrowser();
-    const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
-    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
-    if (error) {
+    try {
+      const supabase = createSupabaseBrowser();
+      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+      const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
+      if (error) throw error;
+    } catch (e) {
+      console.error(e);
       setError("ログイン画面を開けませんでした。");
       setBusy(false);
     }
