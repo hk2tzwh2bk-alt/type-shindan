@@ -37,9 +37,9 @@ const newId = () => nanoid(8);
 
 const VISIBILITY_LABEL: Record<Visibility, string> = { public: "公開中", unlisted: "限定公開", private: "非公開" };
 const VISIBILITY_OPTIONS: [Visibility, string, string][] = [
-  ["public", "公開", "「みんなの診断」の一覧と検索に載り、誰でも見つけて回答できます"],
-  ["unlisted", "限定公開", "一覧には載りません。URLを知っている人だけが回答できます"],
-  ["private", "非公開", "誰も回答できません。公開URLを開くと「見つかりません」と表示されます"],
+  ["public", "公開", "一覧に載ります"],
+  ["unlisted", "限定公開", "URLを知っている人だけ回答できます"],
+  ["private", "非公開", "誰も回答できません"],
 ];
 
 function blankQuiz(): QuizDefinition {
@@ -240,8 +240,7 @@ export function Editor(props: Props) {
 
       {restorable && (
         <div className="mb-6 rounded-xl border-[1.5px] border-marigold bg-card p-4 text-sm">
-          <p className="font-bold">このブラウザに、保存していない編集内容が残っています。</p>
-          <p className="text-mute">{new Date(restorable.savedAt).toLocaleString("ja-JP")} の下書き</p>
+          <p className="font-bold">保存していない下書きがあります。</p>
           <div className="mt-3 flex gap-2">
             <button
               className="btn btn-primary"
@@ -322,7 +321,7 @@ function BasicTab({
           rows={3}
           value={def.description}
           maxLength={LIMITS.description}
-          placeholder="回答する人が最初に読む説明です"
+          placeholder="診断の説明"
           onChange={(e) => update((d) => ({ ...d, description: e.target.value }))}
         />
       </label>
@@ -457,9 +456,6 @@ function TypesTab({ def, update }: { def: QuizDefinition; update: (fn: (d: QuizD
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-mute">
-        結果として出るタイプです。{LIMITS.minTypes}〜{LIMITS.maxTypes}個まで作れます。同点のときは上にあるタイプが優先されます。
-      </p>
       <ol className="space-y-4">
         {def.types.map((t, i) => (
           <li key={t.id} className="rounded-2xl bg-card p-4 sm:p-5">
@@ -590,9 +586,6 @@ function QuestionsTab({ def, update }: { def: QuizDefinition; update: (fn: (d: Q
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-mute">
-        {LIMITS.maxQuestions}問まで作れます。回答する人には、この順番で1問ずつ表示されます。
-      </p>
       <ol className="space-y-4">
         {def.questions.map((q, i) => (
           <li key={q.id} className="rounded-2xl bg-card p-4 sm:p-5">
@@ -654,9 +647,6 @@ function LikertEditor({ q, types, onChange }: { q: LikertQuestion; types: QuizTy
         <span className="mb-1 block font-bold">一番端の点数</span>
         <PointsInput value={q.points} label="一番端を選んだときの点数" onChange={(v) => onChange({ ...q, points: v })} />
       </label>
-      <p className="text-xs text-mute sm:col-span-3">
-        「そう思う」で{q.points}点、「ややそう思う」で{q.points / 2}点。反対側も同じです。
-      </p>
     </div>
   );
 }
@@ -743,13 +733,13 @@ function warningText(w: Warning, name: (id: string) => string): string {
   const n = `「${name(w.typeId)}」`;
   switch (w.kind) {
     case "noPoints":
-      return `${n}はどの質問からも加点されないので、結果に出ません。質問でこのタイプに点数を設定してください。`;
+      return `${n}に加点する質問がありません`;
     case "unreachable":
-      return `${n}はどんな回答をしても結果に出ません。このタイプへの加点を増やしてください。`;
+      return `${n}は結果に出ません`;
     case "tooFrequent":
-      return `${n}が出すぎています(${(w.rate * 100).toFixed(0)}%)。このタイプへの加点を減らすか、バランス調整を使ってください。`;
+      return `${n}が出すぎています(${(w.rate * 100).toFixed(0)}%)`;
     case "tooRare":
-      return `${n}がほとんど出ません(${(w.rate * 100).toFixed(1)}%)。このタイプへの加点を増やすか、バランス調整を使ってください。`;
+      return `${n}がほとんど出ません(${(w.rate * 100).toFixed(1)}%)`;
   }
 }
 
@@ -777,12 +767,12 @@ function BalanceTab({
         <div className="mb-1 flex items-baseline justify-between gap-3">
           <h2 className="text-lg font-bold">タイプの出やすさ</h2>
           <span className="text-xs text-mute" aria-live="polite">
-            {pending ? "計算しています…" : "でたらめに3,000回答えた場合"}
+            {pending ? "計算中…" : ""}
           </span>
         </div>
         <p className="mb-5 text-sm text-mute">
-          点線はすべてのタイプが同じだけ出るときの割合({target ? `${(target * 100).toFixed(0)}%` : "—"})です。
-          {def.settings.balance && "灰色が調整前、青が調整後です。"}
+          点線:均等({target ? `${(target * 100).toFixed(0)}%` : "—"})
+          {def.settings.balance && " / 灰色:調整前 / 青:調整後"}
         </p>
         {balance ? (
           <div className={pending ? "opacity-60 transition-opacity" : "transition-opacity"}>
@@ -804,19 +794,17 @@ function BalanceTab({
           checked={def.settings.balance}
           onChange={(v) => setSetting({ balance: v })}
           label="バランス調整を使う"
-          hint="出やすいタイプに少し不利、出にくいタイプに少し有利な補正を足して、どのタイプも同じくらい出るようにします。"
         />
         <Toggle
           checked={def.settings.standardize}
           onChange={(v) => setSetting({ standardize: v })}
           label="点数の散らばりをそろえる"
-          hint="少ない質問で大きく加点されるタイプと、多くの質問で少しずつ加点されるタイプを、同じ物差しで比べます。"
         />
       </section>
 
       <section>
         <h2 className="mb-3 text-lg font-bold">気になるところ</h2>
-        {balance && balance.warnings.length === 0 && <p className="text-sm text-mute">いまのところ、偏りや結果に出ないタイプはありません。</p>}
+        {balance && balance.warnings.length === 0 && <p className="text-sm text-mute">問題はありません。</p>}
         <ul className="space-y-2">
           {balance?.warnings.map((w, i) => (
             <li key={i} className="rounded-xl border-l-4 border-rose bg-card px-4 py-3 text-sm">
@@ -828,7 +816,6 @@ function BalanceTab({
 
       <section>
         <h2 className="mb-3 text-lg font-bold">タイプごとの最大点</h2>
-        <p className="mb-3 text-sm text-mute">すべての質問でそのタイプに有利な答えを選んだときの点数です。</p>
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b-[1.5px] border-ink text-left">
@@ -870,7 +857,7 @@ function PreviewDialog({ def, onClose }: { def: QuizDefinition; onClose: () => v
       className="m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink backdrop:bg-ink/40 sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-2xl"
     >
       <div className="flex items-center justify-between border-b border-line px-5 py-3">
-        <span className="text-sm font-bold text-mute">プレビュー(回答は保存されません)</span>
+        <span className="text-sm font-bold text-mute">プレビュー</span>
         <button className="btn btn-quiet py-1.5" onClick={() => ref.current?.close()}>
           閉じる
         </button>
@@ -921,11 +908,7 @@ function SharePanel({ id, visibility, justCreated }: { id: string; visibility: V
     }
   };
   const note =
-    visibility === "public"
-      ? "トップページの一覧にも載っています。"
-      : visibility === "unlisted"
-        ? "限定公開なので一覧には載りません。このURLを知っている人だけが回答できます。"
-        : "非公開なので、まだ誰も回答できません。基本情報で公開範囲を変えて保存すると回答できるようになります。";
+    visibility === "private" ? "非公開なので回答できません。" : "";
   if (!open) {
     return (
       <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -941,8 +924,8 @@ function SharePanel({ id, visibility, justCreated }: { id: string; visibility: V
   }
   return (
     <section className="mb-8 space-y-3 rounded-2xl border-[3px] border-marigold bg-card p-5">
-      <h2 className="text-lg font-bold">診断を保存しました</h2>
-      <p className="text-sm">{note}友だちやSNSに配るときは、このURLを共有してください。</p>
+      <h2 className="text-lg font-bold">保存しました</h2>
+      {note && <p className="text-sm">{note}</p>}
       <p className="break-all rounded-lg bg-paper px-3 py-2 text-sm">{publicUrl}</p>
       <div className="flex flex-wrap gap-2">
         <button className="btn btn-primary" onClick={copy}>
@@ -955,7 +938,6 @@ function SharePanel({ id, visibility, justCreated }: { id: string; visibility: V
           閉じる
         </button>
       </div>
-      <p className="text-xs text-mute">この診断はマイページからいつでも編集できます。</p>
     </section>
   );
 }

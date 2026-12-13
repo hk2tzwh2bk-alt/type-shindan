@@ -13,7 +13,7 @@ export function GoogleLoginButton({ next }: { next: string }) {
     const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
     const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
     if (error) {
-      setError("Googleのログイン画面を開けませんでした。少し待ってからもう一度押してください。");
+      setError("ログイン画面を開けませんでした。");
       setBusy(false);
     }
   }

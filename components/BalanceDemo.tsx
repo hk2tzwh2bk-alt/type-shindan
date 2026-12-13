@@ -26,9 +26,6 @@ export function BalanceDemo({ title, types, before, after }: Props) {
           </span>
           バランス調整
         </label>
-        <span className="text-right text-sm text-mute" aria-live="polite">
-          {on ? "どのタイプも同じくらい出ます" : "出すぎるタイプがあります"}
-        </span>
       </div>
     </div>
   );

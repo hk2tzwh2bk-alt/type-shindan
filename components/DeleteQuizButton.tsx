@@ -7,13 +7,13 @@ export function DeleteQuizButton({ id, title }: { id: string; title: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   async function remove() {
-    if (!window.confirm(`「${title || "タイトルなし"}」を削除しますか? 回答数も含めて元に戻せません。`)) return;
+    if (!window.confirm(`「${title || "タイトルなし"}」を削除しますか?`)) return;
     setBusy(true);
     const res = await fetch(`/api/quizzes/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
     setBusy(false);
     if (!res || !res.ok) {
       const data = await res?.json().catch(() => ({}));
-      window.alert(data?.error ?? "削除できませんでした。時間をおいてもう一度試してください");
+      window.alert(data?.error ?? "削除できませんでした");
       return;
     }
     localStorage.removeItem(`shindan:draft:${id}`);

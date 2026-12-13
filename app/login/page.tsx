@@ -15,18 +15,12 @@ export default async function LoginPage({ searchParams }: Props) {
   return (
     <main className="mx-auto max-w-md space-y-6 px-5 py-14">
       <h1 className="font-display text-3xl">ログイン</h1>
-      <p>
-        診断を作ったり編集したりするにはログインが必要です。診断に答えるだけならログインはいりません。
-      </p>
       {error && (
         <p role="alert" className="rounded-lg bg-rose-soft px-3 py-2 text-sm font-bold text-rose">
-          ログインできませんでした。もう一度お試しください。
+          ログインできませんでした。
         </p>
       )}
       <GoogleLoginButton next={next} />
-      <p className="text-xs text-mute">
-        Googleアカウントの名前とアイコンを、マイページの表示に使います。診断の回答者に作成者の名前は表示されません。
-      </p>
     </main>
   );
 }

@@ -80,7 +80,6 @@ export function QuizPlayer({ def, quizId, onFinish }: Props) {
     return (
       <div className="space-y-4">
         <p className="font-bold">結果を出せませんでした。</p>
-        <p className="text-sm text-mute">この診断には、どの回答でも点が入るタイプがありません。作成者がタイプと質問の点数を設定すると診断できるようになります。</p>
       </div>
     );
   }

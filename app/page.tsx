@@ -106,11 +106,11 @@ export default async function Home({ searchParams }: Props) {
           {items.length > 0 ? (
             <QuizGrid items={items} />
           ) : main.failed ? (
-            <EmptyState title="診断の一覧を読み込めませんでした。" body="少し待ってから再読み込みしてください。下のサンプル診断は答えられます。" showSamples />
+            <EmptyState title="診断の一覧を読み込めませんでした。" showSamples />
           ) : q ? (
-            <EmptyState title={`「${q}」に当てはまる診断はありません。`} body="短い言葉で探し直すか、その診断を自分で作ってみてください。" />
+            <EmptyState title={`「${q}」の診断はありません。`} />
           ) : (
-            <EmptyState title="まだ公開された診断がありません。" body="最初の診断を作って公開すると、ここに並びます。それまではサンプル診断に答えられます。" showSamples />
+            <EmptyState title="まだ診断がありません。" showSamples />
           )}
 
           {(page > 1 || hasNext) && (
@@ -161,12 +161,11 @@ export default async function Home({ searchParams }: Props) {
   );
 }
 
-function EmptyState({ title, body, showSamples }: { title: string; body: string; showSamples?: boolean }) {
+function EmptyState({ title, showSamples }: { title: string; showSamples?: boolean }) {
   return (
     <div className="space-y-8">
       <div className="rounded-2xl bg-card p-6">
         <p className="font-bold">{title}</p>
-        <p className="mt-1 text-sm text-mute">{body}</p>
         <Link href="/new" className="btn btn-primary mt-4">
           診断を作る
         </Link>
@@ -182,9 +181,9 @@ function EmptyState({ title, body, showSamples }: { title: string; body: string;
 }
 
 const STEPS = [
-  { title: "タイプを決める", body: "結果として出したいタイプを2〜20個。名前と説明を書きます。" },
-  { title: "質問と点数を書く", body: "5段階か選択肢の質問を作り、答えごとにどのタイプに何点入るかを決めます。" },
-  { title: "公開する", body: "保存するとこのページに並びます。作った診断はマイページからいつでも編集できます。" },
+  { title: "タイプを決める" },
+  { title: "質問と点数を書く" },
+  { title: "公開する" },
 ];
 
 function CreatorSection() {
@@ -194,17 +193,11 @@ function CreatorSection() {
     <section className="mt-16 grid items-start gap-10 border-t-2 border-ink py-12 sm:py-14 lg:grid-cols-[1fr_1.05fr] lg:gap-14">
       <div>
         <h2 className="font-display text-2xl leading-tight sm:text-3xl">あなたも診断を作れます</h2>
-        <p className="mt-4 max-w-[30em] leading-relaxed">
-          Googleアカウントでログインすれば作れます。作っている途中で、どのタイプがどれくらい出るかを確かめられるので、ひとつのタイプばかり出る診断になりません。
-        </p>
         <ol className="mt-7 space-y-5">
           {STEPS.map((s, i) => (
-            <li key={s.title} className="grid grid-cols-[2.25rem_1fr] gap-3">
+            <li key={s.title} className="grid grid-cols-[2.25rem_1fr] items-center gap-3">
               <span className="font-display text-3xl leading-none text-cobalt tabular-nums">{i + 1}</span>
-              <span>
-                <span className="block font-bold">{s.title}</span>
-                <span className="block text-sm text-mute">{s.body}</span>
-              </span>
+              <span className="font-bold">{s.title}</span>
             </li>
           ))}
         </ol>

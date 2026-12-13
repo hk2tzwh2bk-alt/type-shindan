@@ -47,7 +47,6 @@ export default async function MyPage() {
       {quizzes.length === 0 ? (
         <div className="rounded-2xl bg-card p-6">
           <p className="font-bold">まだ診断を作っていません。</p>
-          <p className="mt-1 text-sm text-mute">「新しく作る」から、タイプと質問を決めて最初の診断を作りましょう。</p>
         </div>
       ) : (
         <ul className="divide-y divide-line rounded-2xl bg-card">

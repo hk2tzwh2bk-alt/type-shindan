@@ -18,7 +18,6 @@ export default async function EditPage({ params, searchParams }: Props) {
     return (
       <main className="mx-auto max-w-2xl space-y-5 px-5 py-16">
         <h1 className="font-display text-3xl">編集できません</h1>
-        <p className="text-mute">この診断がないか、別のアカウントで作られた診断です。作ったときと同じGoogleアカウントでログインしているか確かめてください。</p>
         <Link href="/my" className="btn btn-quiet">
           マイページへ
         </Link>
