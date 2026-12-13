@@ -26,18 +26,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ja" className={`${dela.variable} ${zen.variable}`}>
       <body className="flex flex-col">
-        <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 px-5 pt-5 pb-2">
+        <header className="mx-auto flex w-full max-w-5xl items-center gap-3 px-5 pt-4 pb-2">
           <Link href="/" className="font-display shrink-0 text-base text-ink no-underline sm:text-lg">
             {SITE_NAME}
           </Link>
-          <nav className="flex items-center gap-0.5 text-sm font-bold whitespace-nowrap">
-            <Link href="/explore" className="rounded-full px-2.5 py-1.5 hover:bg-card sm:px-3">
-              みんなの診断
-            </Link>
-            <Link href="/new" className="rounded-full px-2.5 py-1.5 hover:bg-card sm:px-3">
-              作る
-            </Link>
-          </nav>
+          <form action="/" role="search" className="ml-auto hidden w-full max-w-xs sm:block">
+            <input className="field py-1.5 text-sm" type="search" name="q" maxLength={60} placeholder="診断を探す" aria-label="診断を探す" />
+          </form>
+          <Link href="/new" className="btn btn-primary ml-auto shrink-0 px-4 py-1.5 text-sm sm:ml-0">
+            診断を作る
+          </Link>
         </header>
         <div className="flex-1">{children}</div>
         <footer className="mx-auto flex w-full max-w-5xl flex-wrap gap-x-6 gap-y-1 px-5 py-10 text-xs text-mute">

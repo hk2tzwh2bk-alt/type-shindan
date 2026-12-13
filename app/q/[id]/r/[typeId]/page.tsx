@@ -56,7 +56,7 @@ export default async function ResultPage(props: Props) {
           <Link href={`/q/${encodeURIComponent(id)}`} className="btn btn-primary px-8 py-3 text-base">
             自分もやってみる
           </Link>
-          <Link href="/explore" className="btn btn-quiet px-6 py-3 text-base">
+          <Link href="/" className="btn btn-quiet px-6 py-3 text-base">
             ほかの診断を見る
           </Link>
         </div>
