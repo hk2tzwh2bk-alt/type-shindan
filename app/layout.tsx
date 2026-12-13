@@ -42,7 +42,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <Link href="/my" className="shrink-0 rounded-full" aria-label="マイページ" title="マイページ">
               {user.avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={user.avatarUrl} alt="" className="size-8 rounded-full" referrerPolicy="no-referrer" />
+                <img src={user.avatarUrl} alt="" className="size-8 rounded-full object-cover" referrerPolicy="no-referrer" />
               ) : (
                 <span className="grid size-8 place-items-center rounded-full bg-ink text-sm font-bold text-white">{user.name.slice(0, 1)}</span>
               )}

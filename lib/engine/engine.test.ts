@@ -18,21 +18,20 @@ const base = (over: Partial<QuizDefinition> = {}): QuizDefinition => ({
 
 describe("5段階の質問", () => {
   const def = base({
-    questions: [{ id: "q", kind: "likert", text: "?", agreeTypeId: "A", disagreeTypeId: "B", points: 3 }],
+    questions: [{ id: "q", kind: "likert", text: "?", points: { A: 3, B: -3 } }],
   });
-  it("回答値に応じて points × |a|/2 を加点する", () => {
-    expect(scoreRaw(def, { q: 2 })).toEqual({ A: 3, B: 0 });
-    expect(scoreRaw(def, { q: 1 })).toEqual({ A: 1.5, B: 0 });
+  it("各タイプに 点数 × a/2 が入る", () => {
+    expect(scoreRaw(def, { q: 2 })).toEqual({ A: 3, B: -3 });
+    expect(scoreRaw(def, { q: 1 })).toEqual({ A: 1.5, B: -1.5 });
     expect(scoreRaw(def, { q: 0 })).toEqual({ A: 0, B: 0 });
-    expect(scoreRaw(def, { q: -1 })).toEqual({ A: 0, B: 1.5 });
-    expect(scoreRaw(def, { q: -2 })).toEqual({ A: 0, B: 3 });
+    expect(scoreRaw(def, { q: -1 })).toEqual({ A: -1.5, B: 1.5 });
+    expect(scoreRaw(def, { q: -2 })).toEqual({ A: -3, B: 3 });
   });
-  it("加点先が null の側を選んでもエラーにならず点数が変わらない", () => {
+  it("点数を付けていないタイプは変わらない", () => {
     const d = base({
-      questions: [{ id: "q", kind: "likert", text: "?", agreeTypeId: "A", disagreeTypeId: null, points: 3 }],
+      questions: [{ id: "q", kind: "likert", text: "?", points: { A: 3 } }],
     });
-    expect(() => scoreRaw(d, { q: -2 })).not.toThrow();
-    expect(scoreRaw(d, { q: -2 })).toEqual({ A: 0, B: 0 });
+    expect(scoreRaw(d, { q: -2 })).toEqual({ A: -3, B: 0 });
   });
 });
 
@@ -72,8 +71,8 @@ describe("選択肢の質問", () => {
 describe("同点", () => {
   const def = base({
     questions: [
-      { id: "q1", kind: "likert", text: "?", agreeTypeId: "A", disagreeTypeId: null, points: 2 },
-      { id: "q2", kind: "likert", text: "?", agreeTypeId: "B", disagreeTypeId: null, points: 2 },
+      { id: "q1", kind: "likert", text: "?", points: { A: 2 } },
+      { id: "q2", kind: "likert", text: "?", points: { B: 2 } },
     ],
   });
   it("first なら先に登録したタイプ", () => {
@@ -86,10 +85,23 @@ describe("同点", () => {
 });
 
 describe("標準化", () => {
-  // A: 1問 × 最大6点、B: 6問 × 最大1点。最大点は同じ6点だが散らばりが違う
+  // A: 1問で 1/5 の確率で6点、B: 6問でそれぞれ 1/2 の確率で1点。最大点は同じ6点だが散らばりが違う
   const questions: QuizDefinition["questions"] = [
-    { id: "a0", kind: "likert" as const, text: "?", agreeTypeId: "A", disagreeTypeId: null, points: 6 },
-    ...[0, 1, 2, 3, 4, 5].map((i) => ({ id: `b${i}`, kind: "likert" as const, text: "?", agreeTypeId: "B", disagreeTypeId: null, points: 1 })),
+    {
+      id: "a0",
+      kind: "choice",
+      text: "?",
+      options: [{ id: "x", label: "x", points: { A: 6 } }, ...["y", "z", "v", "w"].map((o) => ({ id: o, label: o, points: {} }))],
+    },
+    ...[0, 1, 2, 3, 4, 5].map((i) => ({
+      id: `b${i}`,
+      kind: "choice" as const,
+      text: "?",
+      options: [
+        { id: "x", label: "x", points: { B: 1 } },
+        { id: "y", label: "y", points: {} },
+      ],
+    })),
   ];
   it("標準化すると出現率の差が縮まる", () => {
     const rawDef = base({ questions });
@@ -104,10 +116,10 @@ describe("バランス調整", () => {
   const skewed = base({
     types: ["A", "B", "C", "D"].map((id) => ({ id, name: id, description: "" })),
     questions: [
-      { id: "q1", kind: "likert", text: "?", agreeTypeId: "A", disagreeTypeId: "B", points: 5 },
-      { id: "q2", kind: "likert", text: "?", agreeTypeId: "A", disagreeTypeId: "C", points: 4 },
-      { id: "q3", kind: "likert", text: "?", agreeTypeId: "A", disagreeTypeId: "D", points: 3 },
-      { id: "q4", kind: "likert", text: "?", agreeTypeId: "B", disagreeTypeId: "C", points: 1 },
+      { id: "q1", kind: "likert", text: "?", points: { A: 5, B: -5 } },
+      { id: "q2", kind: "likert", text: "?", points: { A: 4, C: -4 } },
+      { id: "q3", kind: "likert", text: "?", points: { A: 3, D: -3 } },
+      { id: "q4", kind: "likert", text: "?", points: { B: 1, C: -1 } },
       {
         id: "q5",
         kind: "choice",
@@ -125,7 +137,7 @@ describe("バランス調整", () => {
     it(`偏らせた診断でも調整後の出現率がすべて 1/K ± 3%ポイント (standardize=${standardize})`, () => {
       const def = withCalibration({ ...skewed, settings: { standardize, balance: true, tieRule: "first" } });
       const before = simulate(def, 3000, 7, { ...def.settings, balance: false }).rate;
-      expect(Math.max(...Object.values(before)) - 0.25).toBeGreaterThan(0.03);
+      if (!standardize) expect(Math.max(...Object.values(before)) - 0.25).toBeGreaterThan(0.1);
       // 補正の計算に使っていない乱数でも確かめる
       const after = simulate(def, 3000, 99).rate;
       for (const r of Object.values(after)) expect(Math.abs(r - 0.25)).toBeLessThanOrEqual(0.03);
@@ -150,7 +162,7 @@ describe("到達不能", () => {
       { id: "Z", name: "Z", description: "" },
     ],
     questions: [
-      { id: "q1", kind: "likert", text: "?", agreeTypeId: "A", disagreeTypeId: "B", points: 2 },
+      { id: "q1", kind: "likert", text: "?", points: { A: 2, B: -2 } },
       { id: "q2", kind: "choice", text: "?", options: [{ id: "x", label: "x", points: { A: 1 } }, { id: "y", label: "y", points: {} }] },
     ],
     settings: { standardize: true, balance: true, tieRule: "showBoth" },
@@ -184,7 +196,7 @@ describe("スキーマ", () => {
     for (const s of Object.values(SAMPLES)) expect(QuizDefinitionSchema.safeParse(s).success).toBe(true);
   });
   it("存在しない typeId を参照する質問を弾く", () => {
-    const d = base({ questions: [{ id: "q", kind: "likert", text: "?", agreeTypeId: "X", disagreeTypeId: null, points: 1 }] });
+    const d = base({ questions: [{ id: "q", kind: "likert", text: "?", points: { X: 1 } }] });
     expect(QuizDefinitionSchema.safeParse(d).success).toBe(false);
     const d2 = base({
       questions: [{ id: "q", kind: "choice", text: "?", options: [{ id: "x", label: "x", points: { X: 1 } }, { id: "y", label: "y", points: {} }] }],
@@ -192,7 +204,7 @@ describe("スキーマ", () => {
     expect(QuizDefinitionSchema.safeParse(d2).success).toBe(false);
   });
   it("上限超えの入力を弾く", () => {
-    const q = { id: "q", kind: "likert" as const, text: "?", agreeTypeId: "A", disagreeTypeId: null, points: 1 };
+    const q = { id: "q", kind: "likert" as const, text: "?", points: { A: 1 } };
     expect(QuizDefinitionSchema.safeParse(base({ questions: [q], types: Array.from({ length: 21 }, (_, i) => ({ id: `t${i}`, name: "t", description: "" })) })).success).toBe(false);
     expect(QuizDefinitionSchema.safeParse(base({ questions: Array.from({ length: 51 }, (_, i) => ({ ...q, id: `q${i}` })) })).success).toBe(false);
     expect(QuizDefinitionSchema.safeParse(base({ questions: [q], title: "あ".repeat(61) })).success).toBe(false);

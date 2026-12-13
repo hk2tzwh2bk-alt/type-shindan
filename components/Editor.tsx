@@ -53,7 +53,7 @@ function blankQuiz(): QuizDefinition {
       { id: a, name: "", description: "" },
       { id: b, name: "", description: "" },
     ],
-    questions: [{ id: newId(), kind: "likert", text: "", agreeTypeId: a, disagreeTypeId: b, points: 3 }],
+    questions: [{ id: newId(), kind: "likert", text: "", points: { [a]: 3, [b]: -3 } }],
     settings: { standardize: true, balance: false, tieRule: "first" },
   };
 }
@@ -72,7 +72,17 @@ function readDraft(key: string): Draft | null {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     const d = JSON.parse(raw) as Draft;
-    return d && d.def ? d : null;
+    if (!d || !d.def) return null;
+    // 以前の形式(5段階の質問が「そう思う側」「そう思わない側」の2タイプだけ)の下書きを変換する
+    d.def.questions = d.def.questions.map((q) => {
+      const old = q as unknown as { agreeTypeId?: string | null; disagreeTypeId?: string | null; points: unknown };
+      if (q.kind !== "likert" || typeof old.points !== "number") return q;
+      const pts: Record<string, number> = {};
+      if (old.agreeTypeId) pts[old.agreeTypeId] = old.points;
+      if (old.disagreeTypeId) pts[old.disagreeTypeId] = -old.points;
+      return { id: q.id, kind: "likert", text: q.text, points: pts };
+    });
+    return d;
   } catch {
     return null;
   }
@@ -391,19 +401,14 @@ function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange
 
 function countRefs(def: QuizDefinition, typeId: string): number {
   return def.questions.filter((q) =>
-    q.kind === "likert"
-      ? q.agreeTypeId === typeId || q.disagreeTypeId === typeId
-      : q.options.some((o) => typeId in o.points),
+    q.kind === "likert" ? (q.points[typeId] ?? 0) !== 0 : q.options.some((o) => (o.points[typeId] ?? 0) !== 0),
   ).length;
 }
 
 function removeTypeRefs(q: Question, typeId: string): Question {
   if (q.kind === "likert") {
-    return {
-      ...q,
-      agreeTypeId: q.agreeTypeId === typeId ? null : q.agreeTypeId,
-      disagreeTypeId: q.disagreeTypeId === typeId ? null : q.disagreeTypeId,
-    };
+    const { [typeId]: _removed, ...rest } = q.points;
+    return { ...q, points: rest };
   }
   return {
     ...q,
@@ -503,56 +508,62 @@ function TypesTab({ def, update }: { def: QuizDefinition; update: (fn: (d: QuizD
 
 // ---------------- 質問 ----------------
 
-function TypeSelect({
-  types,
-  value,
-  onChange,
-  label,
-  allowNone,
-}: {
-  types: QuizType[];
-  value: string | null;
-  onChange: (v: string | null) => void;
-  label: string;
-  allowNone?: boolean;
-}) {
-  return (
-    <select className="field" aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
-      {allowNone && <option value="">なし(加点しない)</option>}
-      {types.map((t, i) => (
-        <option key={t.id} value={t.id}>
-          {t.name || `タイプ ${i + 1}`}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-function PointsInput({ value, onChange, label, allowNegative }: { value: number; onChange: (v: number) => void; label: string; allowNegative?: boolean }) {
-  const [text, setText] = useState(String(value));
+/** 点数の入力。空欄は0 */
+function PointsInput({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+  const show = (v: number) => (v === 0 ? "" : String(v));
+  const [text, setText] = useState(show(value));
   useEffect(() => {
-    if (Number(text) !== value) setText(String(value));
+    if ((Number(text) || 0) !== value) setText(show(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
   return (
     <input
-      className="field w-24 text-right tabular-nums"
+      className={`field w-20 py-1.5 text-right tabular-nums ${value > 0 ? "text-cobalt-deep font-bold" : value < 0 ? "text-rose font-bold" : ""}`}
       type="number"
       inputMode="decimal"
       step="0.5"
-      min={allowNegative ? -LIMITS.maxPoints : 0}
+      min={-LIMITS.maxPoints}
       max={LIMITS.maxPoints}
+      placeholder="0"
       aria-label={label}
       value={text}
       onChange={(e) => {
         setText(e.target.value);
+        if (e.target.value === "" || e.target.value === "-") return onChange(0);
         const n = Number(e.target.value);
-        if (e.target.value !== "" && Number.isFinite(n)) {
-          const clamped = Math.max(allowNegative ? -LIMITS.maxPoints : 0, Math.min(LIMITS.maxPoints, n));
-          onChange(clamped);
-        }
+        if (Number.isFinite(n)) onChange(Math.max(-LIMITS.maxPoints, Math.min(LIMITS.maxPoints, n)));
       }}
     />
+  );
+}
+
+/** すべてのタイプの点数を並べて入力する */
+function TypePoints({
+  types,
+  points,
+  onChange,
+  label,
+}: {
+  types: QuizType[];
+  points: Record<string, number>;
+  onChange: (p: Record<string, number>) => void;
+  label: string;
+}) {
+  const set = (tid: string, v: number) => {
+    const next = { ...points };
+    if (v === 0) delete next[tid];
+    else next[tid] = v;
+    onChange(next);
+  };
+  return (
+    <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+      {types.map((t, i) => (
+        <label key={t.id} className="flex items-center justify-between gap-3 text-sm">
+          <span className="truncate">{t.name || `タイプ ${i + 1}`}</span>
+          <PointsInput value={points[t.id] ?? 0} label={`${label}:${t.name || `タイプ ${i + 1}`}の点数`} onChange={(v) => set(t.id, v)} />
+        </label>
+      ))}
+    </div>
   );
 }
 
@@ -565,7 +576,7 @@ function QuestionsTab({ def, update }: { def: QuizDefinition; update: (fn: (d: Q
       ...d,
       questions: [
         ...d.questions,
-        { id: newId(), kind: "likert", text: "", agreeTypeId: d.types[0]?.id ?? null, disagreeTypeId: d.types[1]?.id ?? null, points: 3 },
+        { id: newId(), kind: "likert", text: "", points: {} },
       ],
     }));
   }
@@ -578,7 +589,7 @@ function QuestionsTab({ def, update }: { def: QuizDefinition; update: (fn: (d: Q
           id: newId(),
           kind: "choice",
           text: "",
-          options: d.types.slice(0, Math.max(2, Math.min(4, d.types.length))).map((t) => ({ id: newId(), label: "", points: { [t.id]: 2 } })),
+          options: [0, 1, 2].map(() => ({ id: newId(), label: "", points: {} })),
         },
       ],
     }));
@@ -634,19 +645,11 @@ function QuestionsTab({ def, update }: { def: QuizDefinition; update: (fn: (d: Q
 
 function LikertEditor({ q, types, onChange }: { q: LikertQuestion; types: QuizType[]; onChange: (q: LikertQuestion) => void }) {
   return (
-    <div className="grid gap-3 text-sm sm:grid-cols-[1fr_1fr_auto]">
-      <label>
-        <span className="mb-1 block font-bold text-cobalt">「そう思う」で加点</span>
-        <TypeSelect types={types} value={q.agreeTypeId} allowNone label="そう思う側のタイプ" onChange={(v) => onChange({ ...q, agreeTypeId: v })} />
-      </label>
-      <label>
-        <span className="mb-1 block font-bold text-rose">「そう思わない」で加点</span>
-        <TypeSelect types={types} value={q.disagreeTypeId} allowNone label="そう思わない側のタイプ" onChange={(v) => onChange({ ...q, disagreeTypeId: v })} />
-      </label>
-      <label>
-        <span className="mb-1 block font-bold">一番端の点数</span>
-        <PointsInput value={q.points} label="一番端を選んだときの点数" onChange={(v) => onChange({ ...q, points: v })} />
-      </label>
+    <div className="space-y-2">
+      <p className="text-xs text-mute">
+        <span className="font-bold text-cobalt">そう思う</span>で+点数、<span className="font-bold text-rose">そう思わない</span>で−点数
+      </p>
+      <TypePoints types={types} points={q.points} label={q.text || "質問"} onChange={(p) => onChange({ ...q, points: p })} />
     </div>
   );
 }
@@ -657,65 +660,29 @@ function ChoiceEditor({ q, types, onChange }: { q: ChoiceQuestion; types: QuizTy
 
   return (
     <div className="space-y-3">
-      {q.options.map((o, oi) => {
-        const entries = Object.entries(o.points);
-        const unused = types.filter((t) => !(t.id in o.points));
-        return (
-          <div key={o.id} className="rounded-xl border-[1.5px] border-line p-3">
-            <div className="flex gap-2">
-              <input
-                className="field"
-                aria-label={`選択肢${oi + 1}`}
-                value={o.label}
-                maxLength={LIMITS.optionLabel}
-                placeholder={`選択肢 ${oi + 1}`}
-                onChange={(e) => setOpt(oi, { label: e.target.value })}
-              />
-              <button
-                className="btn btn-danger shrink-0"
-                aria-label={`選択肢${oi + 1}を削除`}
-                disabled={q.options.length <= LIMITS.minOptions}
-                onClick={() => onChange({ ...q, options: q.options.filter((_, j) => j !== oi) })}
-              >
-                削除
-              </button>
-            </div>
-            <div className="mt-2 space-y-2 pl-1 text-sm">
-              {entries.map(([tid, p]) => (
-                <div key={tid} className="flex items-center gap-2">
-                  <span className="shrink-0 text-mute">加点:</span>
-                  <TypeSelect
-                    types={types.filter((t) => t.id === tid || !(t.id in o.points))}
-                    value={tid}
-                    label="加点するタイプ"
-                    onChange={(v) => {
-                      if (!v) return;
-                      const next = Object.fromEntries(entries.map(([k, val]) => (k === tid ? [v, val] : [k, val])));
-                      setOpt(oi, { points: next });
-                    }}
-                  />
-                  <PointsInput allowNegative value={p} label="点数" onChange={(v) => setOpt(oi, { points: { ...o.points, [tid]: v } })} />
-                  <button
-                    className="btn btn-danger shrink-0 px-2"
-                    aria-label="この加点を外す"
-                    onClick={() => {
-                      const { [tid]: _r, ...rest } = o.points;
-                      setOpt(oi, { points: rest });
-                    }}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-              {unused.length > 0 && (
-                <button className="text-sm font-bold text-cobalt underline-offset-4 hover:underline" onClick={() => setOpt(oi, { points: { ...o.points, [unused[0].id]: 1 } })}>
-                  ＋ タイプへの加点を追加
-                </button>
-              )}
-            </div>
+      {q.options.map((o, oi) => (
+        <div key={o.id} className="rounded-xl border-[1.5px] border-line p-3">
+          <div className="mb-3 flex gap-2">
+            <input
+              className="field"
+              aria-label={`選択肢${oi + 1}`}
+              value={o.label}
+              maxLength={LIMITS.optionLabel}
+              placeholder={`選択肢 ${oi + 1}`}
+              onChange={(e) => setOpt(oi, { label: e.target.value })}
+            />
+            <button
+              className="btn btn-danger shrink-0"
+              aria-label={`選択肢${oi + 1}を削除`}
+              disabled={q.options.length <= LIMITS.minOptions}
+              onClick={() => onChange({ ...q, options: q.options.filter((_, j) => j !== oi) })}
+            >
+              削除
+            </button>
           </div>
-        );
-      })}
+          <TypePoints types={types} points={o.points} label={o.label || `選択肢${oi + 1}`} onChange={(p) => setOpt(oi, { points: p })} />
+        </div>
+      ))}
       <button
         className="btn btn-quiet"
         disabled={q.options.length >= LIMITS.maxOptions}

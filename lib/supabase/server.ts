@@ -30,10 +30,16 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     const u = data.user;
     if (!u) return null;
     const meta = u.user_metadata ?? {};
+    // プロフィールを編集していればそちらを優先し、なければGoogleアカウントの名前と画像を使う
+    const { data: profile } = await supabase
+      .from("shindan_profiles")
+      .select("display_name, avatar_url")
+      .eq("user_id", u.id)
+      .maybeSingle();
     return {
       id: u.id,
-      name: String(meta.full_name || meta.name || u.email || "ログイン中"),
-      avatarUrl: typeof meta.avatar_url === "string" ? meta.avatar_url : null,
+      name: String(profile?.display_name || meta.full_name || meta.name || "名前未設定"),
+      avatarUrl: profile ? profile.avatar_url : typeof meta.avatar_url === "string" ? meta.avatar_url : null,
     };
   } catch {
     return null;

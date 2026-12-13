@@ -25,13 +25,16 @@ export const QuizTypeSchema = z.object({
   description: z.string().max(LIMITS.typeDescription),
 });
 
+/**
+ * 5段階の質問。タイプごとに点数を持つ。
+ * 「そう思う」で点数そのまま、「ややそう思う」で半分、「どちらでもない」で0、
+ * 「ややそう思わない」で −半分、「そう思わない」で −点数 が入る。
+ */
 export const LikertQuestionSchema = z.object({
   id,
   kind: z.literal("likert"),
   text: z.string().trim().min(1, "質問文を入力してください").max(LIMITS.questionText),
-  agreeTypeId: id.nullable(),
-  disagreeTypeId: id.nullable(),
-  points: points.min(0),
+  points: z.record(id, points),
 });
 
 export const ChoiceOptionSchema = z.object({
@@ -83,13 +86,12 @@ export const QuizDefinitionSchema = z
     def.questions.forEach((q, qi) => {
       if (qIds.has(q.id)) ctx.addIssue({ code: "custom", path: ["questions", qi, "id"], message: "質問IDが重複しています" });
       qIds.add(q.id);
-      const check = (tid: string | null, path: (string | number)[]) => {
-        if (tid !== null && !typeIds.has(tid))
+      const check = (tid: string, path: (string | number)[]) => {
+        if (!typeIds.has(tid))
           ctx.addIssue({ code: "custom", path: ["questions", qi, ...path], message: "存在しないタイプを参照しています" });
       };
       if (q.kind === "likert") {
-        check(q.agreeTypeId, ["agreeTypeId"]);
-        check(q.disagreeTypeId, ["disagreeTypeId"]);
+        Object.keys(q.points).forEach((tid) => check(tid, ["points", tid]));
       } else {
         const oIds = new Set<string>();
         q.options.forEach((o, oi) => {

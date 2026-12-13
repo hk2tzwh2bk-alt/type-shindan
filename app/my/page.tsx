@@ -23,13 +23,20 @@ export default async function MyPage() {
     <main className="mx-auto max-w-3xl px-5 py-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          {user.avatarUrl && (
+          {user.avatarUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={user.avatarUrl} alt="" className="size-11 rounded-full" referrerPolicy="no-referrer" />
+            <img src={user.avatarUrl} alt="" className="size-11 rounded-full object-cover" referrerPolicy="no-referrer" />
+          ) : (
+            <span className="grid size-11 place-items-center rounded-full bg-ink font-bold text-white">{user.name.slice(0, 1)}</span>
           )}
           <div>
             <h1 className="font-display text-2xl">マイページ</h1>
-            <p className="text-sm text-mute">{user.name}</p>
+            <p className="text-sm text-mute">
+              {user.name}
+              <Link href="/my/profile" className="ml-3 font-bold text-cobalt underline-offset-4 hover:underline">
+                プロフィールを編集
+              </Link>
+            </p>
           </div>
         </div>
         <form action="/auth/signout" method="post">

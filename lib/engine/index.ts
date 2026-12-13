@@ -30,8 +30,9 @@ export function mulberry32(seed: number): () => number {
 
 // ---------- 1. 生の点数 ----------
 
-export function likertGain(points: number, a: number): number {
-  return (points * Math.abs(a)) / 2;
+/** 5段階の回答 a(+2〜−2)で、点数 w のタイプに入る点 */
+export function likertGain(w: number, a: number): number {
+  return (w * a) / 2;
 }
 
 export function scoreRaw(def: QuizDefinition, answers: Answers): Scores {
@@ -43,9 +44,9 @@ export function scoreRaw(def: QuizDefinition, answers: Answers): Scores {
     if (q.kind === "likert") {
       const a = Number(ans);
       if (!Number.isFinite(a) || a === 0) continue;
-      const target = a > 0 ? q.agreeTypeId : q.disagreeTypeId;
-      if (target === null || !(target in scores)) continue;
-      scores[target] += likertGain(q.points, a);
+      for (const [tid, w] of Object.entries(q.points)) {
+        if (tid in scores) scores[tid] += likertGain(w, a);
+      }
     } else {
       const opt = q.options.find((o) => o.id === ans);
       if (!opt) continue;
@@ -125,11 +126,10 @@ function compile(def: QuizDefinition): Compiled {
   const index = new Map(def.types.map((t, i) => [t.id, i]));
   return def.questions.map((q) => {
     if (q.kind === "likert") {
-      return LIKERT_VALUES.map((a) => {
-        const target = a > 0 ? q.agreeTypeId : a < 0 ? q.disagreeTypeId : null;
-        const k = target === null ? undefined : index.get(target);
-        return k === undefined ? [] : [[k, likertGain(q.points, a)] as const];
-      });
+      const entries = Object.entries(q.points)
+        .map(([tid, w]) => [index.get(tid), w] as const)
+        .filter((e): e is readonly [number, number] => e[0] !== undefined && e[1] !== 0);
+      return LIKERT_VALUES.map((a) => entries.map(([k, w]) => [k, likertGain(w, a)] as const));
     }
     return q.options.map((o) =>
       Object.entries(o.points)
@@ -330,10 +330,8 @@ export function maxPoints(def: QuizDefinition): Scores {
   for (const t of def.types) out[t.id] = 0;
   for (const q of def.questions) {
     if (q.kind === "likert") {
-      if (q.agreeTypeId && q.agreeTypeId in out) out[q.agreeTypeId] += q.points;
-      // 同じタイプが両端にあるときは、どちらか片側しか取れないので1回だけ数える
-      if (q.disagreeTypeId && q.disagreeTypeId in out && q.disagreeTypeId !== q.agreeTypeId)
-        out[q.disagreeTypeId] += q.points;
+      // 「そう思う」か「そう思わない」のどちらかで |点数| が取れる
+      for (const [tid, w] of Object.entries(q.points)) if (tid in out) out[tid] += Math.abs(w);
     } else {
       for (const t of def.types) {
         const best = Math.max(0, ...q.options.map((o) => o.points[t.id] ?? 0));
