@@ -15,9 +15,18 @@ describe("公式診断", () => {
       // 補正なしでも大きく偏らない
       const raw = simulate(def, 20000, 7, { ...def.settings, balance: false }).rate;
       expect(lint(def, raw)).toEqual([]);
+      // 形式は1種類、選択肢は4つまで
+      expect(new Set(def.questions.map((q) => q.kind)).size).toBe(1);
+      for (const q of def.questions) if (q.kind === "choice") expect(q.options.length).toBeLessThanOrEqual(4);
       const cal = withCalibration(def);
       const rate = simulate(cal, 20000, 11).rate;
       expect(lint(cal, rate)).toEqual([]);
+      // 補正後はどのタイプも 1/K の ±30% に収まる
+      const K = def.types.length;
+      for (const r of Object.values(rate)) {
+        expect(r).toBeGreaterThan(0.7 / K);
+        expect(r).toBeLessThan(1.3 / K);
+      }
       console.log(id, Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v.toFixed(3)])), Object.fromEntries(Object.entries(rate).map(([k, v]) => [k, v.toFixed(3)])));
     });
   }

@@ -4,43 +4,45 @@ import type { Question, QuizDefinition, QuizType } from "@/lib/schema";
 
 type Rel = { sec: string; opp: string };
 
-/** 主タイプ +3、近いタイプ +1、正反対のタイプ −2、ほかは 0 を、全タイプについて作る */
+/** 主タイプ +weight、近いタイプ +1、正反対のタイプ −2、ほかは 0 を、全タイプについて作る */
 function pts(types: QuizType[], rel: Record<string, Rel>, main: string, weight = 3): Record<string, number> {
   const out: Record<string, number> = {};
   for (const t of types) out[t.id] = 0;
   out[main] = weight;
-  out[rel[main].sec] = Math.round(weight / 3);
-  out[rel[main].opp] = -Math.round((weight * 2) / 3);
+  out[rel[main].sec] = 1;
+  out[rel[main].opp] = -2;
   return out;
 }
+
+/** 選択肢の質問は、同点が出にくいよう質問ごとに主タイプの点数を変える */
+const CHOICE_WEIGHTS = [3, 4, 2.5, 3.5, 2, 4.5, 3, 2.5, 4, 3.5];
 
 function build(opts: {
   title: string;
   description: string;
   types: QuizType[];
   rel: Record<string, Rel>;
-  likerts: [string, string][];
-  choices: [string, [string, string][]][];
+  likerts?: [string, string][];
+  choices?: [string, [string, string][]][];
 }): QuizDefinition {
   const { types, rel } = opts;
-  const questions: Question[] = [];
-  const likerts = opts.likerts.map(([main, text], i) => ({
+  const likerts: Question[] = (opts.likerts ?? []).map(([main, text], i) => ({
     id: `l${i + 1}`,
     kind: "likert" as const,
     text,
     points: pts(types, rel, main),
   }));
-  const choices = opts.choices.map(([text, options], i) => ({
+  const choices: Question[] = (opts.choices ?? []).map(([text, options], i) => ({
     id: `c${i + 1}`,
     kind: "choice" as const,
     text,
-    options: options.map(([main, label], j) => ({ id: String.fromCharCode(97 + j), label, points: pts(types, rel, main) })),
+    options: options.map(([main, label], j) => ({
+      id: String.fromCharCode(97 + j),
+      label,
+      points: pts(types, rel, main, CHOICE_WEIGHTS[i % CHOICE_WEIGHTS.length]),
+    })),
   }));
-  // 5段階と選択肢を交互に並べる
-  for (let i = 0; i < Math.max(likerts.length, choices.length); i++) {
-    if (likerts[i]) questions.push(likerts[i]);
-    if (choices[i]) questions.push(choices[i]);
-  }
+  const questions = [...likerts, ...choices];
   return {
     version: 1,
     title: opts.title,
@@ -109,74 +111,12 @@ const animal = build({
     ["owl", "何かを決める前に、とことん調べる"],
     ["dolphin", "初対面の人とも、すぐに打ち解けられる"],
     ["hedgehog", "親しい人以外には、なかなか本音を見せない"],
-  ],
-  choices: [
-    [
-      "休みの日、いちばん自分らしい過ごし方は?",
-      [
-        ["lion", "自分で企画して、仲間を集める"],
-        ["dog", "友だちや家族の用事に付き合う"],
-        ["cat", "気の向くままに、ひとりで出かける"],
-        ["owl", "本や映画にどっぷりひたる"],
-        ["dolphin", "予定を入れて、いろんな人と会う"],
-        ["hedgehog", "気心の知れた人と家でのんびり"],
-      ],
-    ],
-    [
-      "友だちと旅行の計画。あなたの役割は?",
-      [
-        ["lion", "行き先を決めて、みんなを引っぱる"],
-        ["dog", "みんなの希望を聞いて回る"],
-        ["cat", "自由行動の時間を確保する"],
-        ["owl", "交通や宿を下調べする"],
-        ["dolphin", "移動中の盛り上げ役"],
-        ["hedgehog", "任されたことをきっちりこなす"],
-      ],
-    ],
-    [
-      "人からよく言われるのは?",
-      [
-        ["lion", "「頼りになる」"],
-        ["dog", "「やさしいね」"],
-        ["cat", "「つかみどころがない」"],
-        ["owl", "「物知りだね」"],
-        ["dolphin", "「一緒にいると楽しい」"],
-        ["hedgehog", "「話すと意外とおもしろい」"],
-      ],
-    ],
-    [
-      "いちばん苦手なのは?",
-      [
-        ["lion", "いつまでも決まらない話し合い"],
-        ["dog", "誰かが仲間外れになっている状況"],
-        ["cat", "細かく管理されること"],
-        ["owl", "思いつきだけで動くこと"],
-        ["dolphin", "しんとした気まずい空気"],
-        ["hedgehog", "大勢の前で目立つこと"],
-      ],
-    ],
-    [
-      "落ち込んだときは?",
-      [
-        ["lion", "次の目標を決めて切り替える"],
-        ["dog", "信頼できる人に話を聞いてもらう"],
-        ["cat", "とりあえず寝て忘れる"],
-        ["owl", "なぜそうなったか考える"],
-        ["dolphin", "友だちと騒いで忘れる"],
-        ["hedgehog", "好きなものに囲まれてこもる"],
-      ],
-    ],
-    [
-      "理想の職場は?",
-      [
-        ["lion", "大きな仕事を任せてもらえる"],
-        ["dog", "チームの仲がいい"],
-        ["cat", "時間も場所も自由"],
-        ["owl", "専門性をとことん深められる"],
-        ["dolphin", "いろんな人と出会える"],
-        ["hedgehog", "落ち着いた少人数"],
-      ],
-    ],
+    ["lion", "人前に立つのは苦にならない"],
+    ["dog", "友だちの誕生日は忘れない"],
+    ["cat", "ひとりで行動するほうが気楽だ"],
+    ["owl", "にぎやかな場所より、静かな場所が落ち着く"],
+    ["dolphin", "予定のない休日は、誰かを誘いたくなる"],
+    ["hedgehog", "大勢の飲み会より、少人数で話すほうが好きだ"],
   ],
 });
 
@@ -184,19 +124,19 @@ const animal = build({
 
 const manga = build({
   title: "漫画の登場人物にたとえると? キャラタイプ診断",
-  description: "もしあなたが少年漫画の登場人物だったら、どんな役回り? 12の質問で診断します。",
+  description: "もしあなたが少年漫画の登場人物だったら、どんな役回り? 10の質問で診断します。",
   types: [
     {
       id: "hero",
       name: "熱血主人公",
       description:
-        "「絶対にあきらめない!」\n\n考えるより先に体が動く、物語の中心人物。無茶もするけれど、そのまっすぐさに仲間が集まってくる。ピンチのときほど強くなるタイプ。\n\n相性がいいのは: 頼れる兄貴分・姉御肌",
+        "「絶対にあきらめない!」\n\n考えるより先に体が動く、物語の中心人物。無茶もするけれど、そのまっすぐさに仲間が集まってくる。ピンチのときほど強くなるタイプ。\n\n相性がいいのは: お調子者のムードメーカー",
     },
     {
       id: "rival",
       name: "クールなライバル",
       description:
-        "「……別に、お前のためじゃない」\n\n口数は少なく、人前で努力は見せない。でも誰よりも負けず嫌いで、陰で黙々と鍛えている。素直になれないだけで、実は仲間思い。\n\n相性がいいのは: 謎多き実力者",
+        "「……別に、お前のためじゃない」\n\n口数は少なく、人前で努力は見せない。でも誰よりも負けず嫌いで、陰で黙々と鍛えている。素直になれないだけで、実は仲間思い。\n\n相性がいいのは: 冷静な参謀",
     },
     {
       id: "strategist",
@@ -210,35 +150,13 @@ const manga = build({
       description:
         "「まあまあ、なんとかなるって!」\n\n重い空気を冗談で吹き飛ばす、チームの太陽。ふざけているように見えて、仲間の不安にいちばん早く気づいている。いざというときの一言が熱い。\n\n相性がいいのは: 熱血主人公",
     },
-    {
-      id: "mentor",
-      name: "頼れる兄貴分・姉御肌",
-      description:
-        "「ちゃんと食べてるか?」\n\n面倒見がよく、後輩や仲間から慕われる存在。誰かが困っていると放っておけず、いつも一歩前に立って守ろうとする。\n\n相性がいいのは: お調子者のムードメーカー",
-    },
-    {
-      id: "mystery",
-      name: "謎多き実力者",
-      description:
-        "「いずれ、わかる」\n\n多くを語らず、いつの間にか問題を片づけている。ひとりでいることを好み、本当の実力は誰も知らない。正体が明かされる回は、いつも人気。\n\n相性がいいのは: 冷静な参謀",
-    },
   ],
   rel: {
     hero: { sec: "moodmaker", opp: "strategist" },
-    rival: { sec: "mystery", opp: "moodmaker" },
+    rival: { sec: "strategist", opp: "moodmaker" },
     strategist: { sec: "rival", opp: "hero" },
-    moodmaker: { sec: "mentor", opp: "rival" },
-    mentor: { sec: "hero", opp: "mystery" },
-    mystery: { sec: "strategist", opp: "mentor" },
+    moodmaker: { sec: "hero", opp: "rival" },
   },
-  likerts: [
-    ["hero", "できるかどうかより、やりたいかどうかで決める"],
-    ["rival", "負けず嫌いで、人知れず努力している"],
-    ["strategist", "何か起きたら、まず最悪のケースを考える"],
-    ["moodmaker", "場が静かになると、何か言わずにいられない"],
-    ["mentor", "後輩や年下の面倒を見るのが好きだ"],
-    ["mystery", "自分のことは、あまり人に話さない"],
-  ],
   choices: [
     [
       "仲間がピンチ! あなたは?",
@@ -247,8 +165,6 @@ const manga = build({
         ["rival", "「仕方ないな」と言いつつ助けに行く"],
         ["strategist", "状況を見て、勝てる作戦を立てる"],
         ["moodmaker", "冗談でみんなの緊張をほぐす"],
-        ["mentor", "「ここは任せろ」と前に立つ"],
-        ["mystery", "気づけば先回りして片づけている"],
       ],
     ],
     [
@@ -258,8 +174,6 @@ const manga = build({
         ["rival", "「……別に」"],
         ["strategist", "「想定の範囲内」"],
         ["moodmaker", "「なんとかなるって!」"],
-        ["mentor", "「困ったら言えよ」"],
-        ["mystery", "「さあ、どうだろうね」"],
       ],
     ],
     [
@@ -269,8 +183,6 @@ const manga = build({
         ["rival", "ひとりで黙々と鍛える"],
         ["strategist", "相手の弱点を研究する"],
         ["moodmaker", "仲間とわいわい特訓する"],
-        ["mentor", "後輩に教えながら自分も鍛える"],
-        ["mystery", "誰も知らない場所で技を磨く"],
       ],
     ],
     [
@@ -280,8 +192,33 @@ const manga = build({
         ["rival", "少し離れて、でも結果は出す"],
         ["strategist", "後ろから全体を見る"],
         ["moodmaker", "空気をあたためる"],
-        ["mentor", "みんなを支える土台"],
-        ["mystery", "必要なときだけ現れる"],
+      ],
+    ],
+    [
+      "テストの前日、あなたは?",
+      [
+        ["hero", "一夜漬けで全力を出す"],
+        ["rival", "普段からやっているので、いつもどおり"],
+        ["strategist", "出そうなところを予想して絞る"],
+        ["moodmaker", "友だちと勉強会。結局しゃべっている"],
+      ],
+    ],
+    [
+      "負けたときは?",
+      [
+        ["hero", "「次は勝つ!」と燃える"],
+        ["rival", "何も言わずに練習を増やす"],
+        ["strategist", "負けた理由を分析する"],
+        ["moodmaker", "笑って場をなごませる"],
+      ],
+    ],
+    [
+      "必殺技に名前をつけるなら?",
+      [
+        ["hero", "叫びたくなる熱い名前"],
+        ["rival", "短くてかっこいい名前"],
+        ["strategist", "意味が込められた名前"],
+        ["moodmaker", "ちょっとふざけた名前"],
       ],
     ],
     [
@@ -291,8 +228,15 @@ const manga = build({
         ["rival", "宿敵どうしの決着"],
         ["strategist", "伏線が一気に回収される場面"],
         ["moodmaker", "仲間とのにぎやかな日常回"],
-        ["mentor", "師匠が弟子を送り出す場面"],
-        ["mystery", "正体が明かされる場面"],
+      ],
+    ],
+    [
+      "仲間になるきっかけは?",
+      [
+        ["hero", "自分から「仲間になれ!」と誘う"],
+        ["rival", "何度も戦ううちに認め合う"],
+        ["strategist", "目的が同じだから手を組む"],
+        ["moodmaker", "気づいたら一緒にいた"],
       ],
     ],
     [
@@ -302,8 +246,6 @@ const manga = build({
         ["rival", "人に頭を下げること"],
         ["strategist", "行き当たりばったり"],
         ["moodmaker", "ひとりきりの時間"],
-        ["mentor", "困っている人を見過ごすこと"],
-        ["mystery", "根掘り葉掘り聞かれること"],
       ],
     ],
   ],
@@ -313,7 +255,7 @@ const manga = build({
 
 const rpg = build({
   title: "異世界に転生したら? RPG職業診断",
-  description: "剣と魔法の世界に生まれ変わったら、あなたの職業は何? 12の質問で診断します。",
+  description: "剣と魔法の世界に生まれ変わったら、あなたの職業は何? 10の質問で診断します。",
   types: [
     {
       id: "brave",
@@ -325,49 +267,27 @@ const rpg = build({
       id: "mage",
       name: "魔法使い",
       description:
-        "知識こそが最強の武器。\n\n古い書物を読み解き、誰も知らない仕組みを理解するのが好き。普段は静かだが、ここぞという場面で大技を決める。\n\n相性がいいのは: 勇者",
+        "知識こそが最強の武器。\n\n古い書物を読み解き、誰も知らない仕組みを理解するのが好き。普段は静かだが、ここぞという場面で大技を決める。\n\n相性がいいのは: 盗賊",
     },
     {
       id: "healer",
       name: "僧侶",
       description:
-        "パーティの命綱。\n\n仲間の小さな変化にすぐ気づき、そっと手を差し伸べる。争いを好まないけれど、守るべきものがあるときは誰より強い。\n\n相性がいいのは: 吟遊詩人",
+        "パーティの命綱。\n\n仲間の小さな変化にすぐ気づき、そっと手を差し伸べる。争いを好まないけれど、守るべきものがあるときは誰より強い。\n\n相性がいいのは: 勇者",
     },
     {
       id: "thief",
       name: "盗賊",
       description:
-        "抜け道と近道のプロ。\n\n身軽で、ルールにしばられない自由人。誰も気づかない隠し通路や宝箱を見つけ出す。ちょっとずるいけれど、いざというときは仲間を裏切らない。\n\n相性がいいのは: 商人",
-    },
-    {
-      id: "merchant",
-      name: "商人",
-      description:
-        "冒険を支える、現実派の切れ者。\n\nお金と物資のやりくりが得意で、どんな状況でも損をしない道を見つける。パーティが飢えずにすんでいるのは、たいていこの人のおかげ。\n\n相性がいいのは: 魔法使い",
-    },
-    {
-      id: "bard",
-      name: "吟遊詩人",
-      description:
-        "旅の物語を歌にする、感性の人。\n\nどこの町でもすぐに人気者になり、酒場の噂話から重要な手がかりを拾ってくる。退屈が何より嫌いで、毎日に彩りを求める。\n\n相性がいいのは: 盗賊",
+        "抜け道と近道のプロ。\n\n身軽で、ルールにしばられない自由人。誰も気づかない隠し通路や宝箱を見つけ出す。ちょっとずるいけれど、いざというときは仲間を裏切らない。\n\n相性がいいのは: 魔法使い",
     },
   ],
   rel: {
     brave: { sec: "healer", opp: "thief" },
-    mage: { sec: "brave", opp: "bard" },
-    healer: { sec: "bard", opp: "merchant" },
-    thief: { sec: "merchant", opp: "brave" },
-    merchant: { sec: "mage", opp: "healer" },
-    bard: { sec: "thief", opp: "mage" },
+    mage: { sec: "thief", opp: "healer" },
+    healer: { sec: "brave", opp: "mage" },
+    thief: { sec: "mage", opp: "brave" },
   },
-  likerts: [
-    ["brave", "困難には、まっすぐ立ち向かうほうだ"],
-    ["mage", "ひとつのことを深く学ぶのが好きだ"],
-    ["healer", "自分のことより、人の体調や気分が気になる"],
-    ["thief", "ルールの抜け道を見つけるのが得意だ"],
-    ["merchant", "買いものでは、損をしないかよく考える"],
-    ["bard", "歌や絵、文章で気持ちを表すのが好きだ"],
-  ],
   choices: [
     [
       "冒険にひとつだけ持っていくなら?",
@@ -376,8 +296,6 @@ const rpg = build({
         ["mage", "分厚い魔導書"],
         ["healer", "薬草と包帯"],
         ["thief", "合鍵の束"],
-        ["merchant", "金貨の詰まった袋"],
-        ["bard", "古びた竪琴"],
       ],
     ],
     [
@@ -387,8 +305,6 @@ const rpg = build({
         ["mage", "謎解きや仕掛けの解読"],
         ["healer", "仲間の手当てと見守り"],
         ["thief", "偵察と宝探し"],
-        ["merchant", "お金と物資のやりくり"],
-        ["bard", "町の人から情報を聞き出す"],
       ],
     ],
     [
@@ -398,8 +314,15 @@ const rpg = build({
         ["mage", "古文書の記述と合うほう"],
         ["healer", "仲間が疲れずにすむほう"],
         ["thief", "どちらでもない、隠し通路"],
-        ["merchant", "お宝がありそうなほう"],
-        ["bard", "歌声が聞こえるほう"],
+      ],
+    ],
+    [
+      "ボスの前で作戦会議。あなたの意見は?",
+      [
+        ["brave", "正面から行こう"],
+        ["mage", "弱点の属性を突こう"],
+        ["healer", "まず回復を整えよう"],
+        ["thief", "裏から回りこもう"],
       ],
     ],
     [
@@ -409,8 +332,6 @@ const rpg = build({
         ["mage", "失われた知識"],
         ["healer", "仲間全員の無事"],
         ["thief", "伝説のお宝"],
-        ["merchant", "自分の店"],
-        ["bard", "語り継がれる物語"],
       ],
     ],
     [
@@ -420,8 +341,24 @@ const rpg = build({
         ["mage", "ろうそくの明かりで読書"],
         ["healer", "仲間の傷の具合を確かめる"],
         ["thief", "こっそり夜の町を探検"],
-        ["merchant", "帳簿をつける"],
-        ["bard", "酒場で歌って人気者に"],
+      ],
+    ],
+    [
+      "町で困っている人を見かけたら?",
+      [
+        ["brave", "すぐに声をかけて助ける"],
+        ["mage", "原因を調べて解決策を考える"],
+        ["healer", "まずは話を聞いて寄り添う"],
+        ["thief", "こっそり手を回して解決しておく"],
+      ],
+    ],
+    [
+      "ほしい能力は?",
+      [
+        ["brave", "どんな敵にも負けない力"],
+        ["mage", "あらゆることを知る力"],
+        ["healer", "どんな傷も治す力"],
+        ["thief", "誰にも見つからない身のこなし"],
       ],
     ],
     [
@@ -431,8 +368,15 @@ const rpg = build({
         ["mage", "騒がしい場所"],
         ["healer", "争いごと"],
         ["thief", "決まりごとにしばられること"],
-        ["merchant", "むだづかい"],
-        ["bard", "変わりばえのしない毎日"],
+      ],
+    ],
+    [
+      "冒険が終わったら?",
+      [
+        ["brave", "次に困っている町へ向かう"],
+        ["mage", "研究に没頭する"],
+        ["healer", "故郷で人々の役に立つ"],
+        ["thief", "また新しいお宝を探しに行く"],
       ],
     ],
   ],
@@ -496,74 +440,12 @@ const weather = build({
     ["rainbow", "人と同じでは、つまらないと感じる"],
     ["fog", "「何を考えているかわからない」と言われたことがある"],
     ["breeze", "めったに怒らない"],
-  ],
-  choices: [
-    [
-      "好きな時間は?",
-      [
-        ["sunny", "晴れた日の朝"],
-        ["rain", "雨音の聞こえる夜"],
-        ["thunder", "何かが始まる直前"],
-        ["rainbow", "夕焼けで空の色が変わるころ"],
-        ["fog", "誰もいない早朝"],
-        ["breeze", "昼下がりのひなたぼっこ"],
-      ],
-    ],
-    [
-      "友だちとけんか。そのあとは?",
-      [
-        ["sunny", "次の日には笑って話しかける"],
-        ["rain", "しばらくひとりで反省する"],
-        ["thunder", "その場で言いたいことを全部言う"],
-        ["rainbow", "意外な方法で仲直りのきっかけを作る"],
-        ["fog", "何事もなかったように距離をおく"],
-        ["breeze", "そもそもけんかにならない"],
-      ],
-    ],
-    [
-      "あなたの部屋に近いのは?",
-      [
-        ["sunny", "明るくて、人を呼べる部屋"],
-        ["rain", "好きな本や音楽に囲まれた部屋"],
-        ["thunder", "やりかけのものが散らばった部屋"],
-        ["rainbow", "好きな色や雑貨であふれた部屋"],
-        ["fog", "ものが少なく、生活感のない部屋"],
-        ["breeze", "観葉植物のある、風通しのいい部屋"],
-      ],
-    ],
-    [
-      "グループでの役割は?",
-      [
-        ["sunny", "みんなを明るくする"],
-        ["rain", "人の気持ちに気づく"],
-        ["thunder", "停滞した空気を変える"],
-        ["rainbow", "誰も思いつかない案を出す"],
-        ["fog", "一歩引いて全体を見ている"],
-        ["breeze", "もめごとを丸くおさめる"],
-      ],
-    ],
-    [
-      "旅行に行くなら?",
-      [
-        ["sunny", "青い海のリゾート"],
-        ["rain", "しっとりした古い町"],
-        ["thunder", "絶叫マシンのある遊園地"],
-        ["rainbow", "アートの島"],
-        ["fog", "誰も知らない秘境"],
-        ["breeze", "高原の避暑地"],
-      ],
-    ],
-    [
-      "言われてうれしいのは?",
-      [
-        ["sunny", "「元気をもらえる」"],
-        ["rain", "「わかってくれてありがとう」"],
-        ["thunder", "「行動力がすごい」"],
-        ["rainbow", "「センスがいいね」"],
-        ["fog", "「ミステリアスだね」"],
-        ["breeze", "「一緒にいると落ち着く」"],
-      ],
-    ],
+    ["sunny", "嫌なことがあっても、寝れば忘れる"],
+    ["rain", "ひとりで物思いにふける時間が好きだ"],
+    ["thunder", "感情がすぐ顔に出る"],
+    ["rainbow", "服や持ち物には、自分なりのこだわりがある"],
+    ["fog", "自分の本心は、あまり人に話さない"],
+    ["breeze", "もめごとがあると、間に入っておさめることが多い"],
   ],
 });
 
