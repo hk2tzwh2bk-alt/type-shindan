@@ -1,26 +1,16 @@
 import Link from "next/link";
 import { SAMPLES } from "@/lib/samples";
-import { simulate, withCalibration } from "@/lib/engine";
+import { DEMO_ID } from "@/lib/demo";
+import DEMO_RATES from "@/lib/demoRates.json";
 import { dbConfigured, listQuizzes, type QuizSummary } from "@/lib/db";
 import { BalanceDemo } from "@/components/BalanceDemo";
 import { QuizGrid } from "@/components/QuizCard";
 import { SAMPLE_CARDS } from "@/lib/sampleCards";
 
 const PER_PAGE = 24;
-const DEMO_ID = "sample-kyujitsu";
 
 type Sort = "new" | "popular";
 type Props = { searchParams: Promise<{ q?: string; sort?: string; page?: string }> };
-
-function demoRates() {
-  const base = SAMPLES[DEMO_ID];
-  // 標準化なしの素の点数で偏りを見せ、調整後と比べる
-  const def = withCalibration({ ...base, settings: { ...base.settings, standardize: false, balance: true } });
-  return {
-    before: simulate(def, 3000, 7, { ...def.settings, balance: false }).rate,
-    after: simulate(def, 3000, 7).rate,
-  };
-}
 
 async function safeList(opts: Parameters<typeof listQuizzes>[0]): Promise<{ rows: QuizSummary[]; failed: boolean }> {
   if (!dbConfigured()) return { rows: [], failed: true };
@@ -188,7 +178,7 @@ const STEPS = [
 
 function CreatorSection() {
   const demo = SAMPLES[DEMO_ID];
-  const { before, after } = demoRates();
+  const { before, after } = DEMO_RATES;
   return (
     <section className="mt-16 grid items-start gap-10 border-t-2 border-ink py-12 sm:py-14 lg:grid-cols-[1fr_1.05fr] lg:gap-14">
       <div>
