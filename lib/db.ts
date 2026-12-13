@@ -50,6 +50,7 @@ export type QuizSummary = {
   questionCount: number;
   playCount: number;
   createdAt: string;
+  official: boolean;
 };
 
 export async function listQuizzes(opts: {
@@ -74,6 +75,7 @@ export async function listQuizzes(opts: {
     questionCount: Number(r.question_count ?? 0),
     playCount: Number(r.play_count ?? 0),
     createdAt: String(r.created_at ?? ""),
+    official: Boolean(r.official),
   }));
 }
 
