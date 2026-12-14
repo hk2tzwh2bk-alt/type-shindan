@@ -61,7 +61,7 @@ export default async function ResultPage(props: Props) {
         ))}
       </div>
       <div className="mt-12 space-y-6 border-t-2 border-ink pt-8">
-        <ShareBox text={`「${def.title}」の結果は ${names} でした`} />
+        <ShareBox text={`「${def.title}」の結果は ${names} でした`} path={`/q/${encodeURIComponent(id)}`} />
         <div className="flex flex-wrap gap-3">
           <Link href={`/q/${encodeURIComponent(id)}`} className="btn btn-primary px-8 py-3 text-base">
             自分もやってみる

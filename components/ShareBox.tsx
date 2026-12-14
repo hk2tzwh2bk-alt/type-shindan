@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 
-export function ShareBox({ text }: { text: string }) {
+/** path: 共有するページ(診断の最初のページ) */
+export function ShareBox({ text, path }: { text: string; path: string }) {
   const [url, setUrl] = useState("");
   const [copied, setCopied] = useState<"" | "text" | "url">("");
-  useEffect(() => setUrl(window.location.href), []);
+  useEffect(() => setUrl(new URL(path, window.location.origin).href), [path]);
 
   async function copy(kind: "text" | "url") {
     const value = kind === "text" ? `${text}\n${url}` : url;
