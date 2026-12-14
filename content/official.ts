@@ -1,3 +1,4 @@
+import type { ThemeId } from "@/lib/themes";
 import type { Question, QuizDefinition, QuizType } from "@/lib/schema";
 
 /** 運営が公開する公式診断 */
@@ -20,6 +21,7 @@ const CHOICE_WEIGHTS = [3, 4, 2.5, 3.5, 2, 4.5, 3, 2.5, 4, 3.5];
 function build(opts: {
   title: string;
   description: string;
+  theme: ThemeId;
   types: QuizType[];
   rel: Record<string, Rel>;
   likerts?: [string, string][];
@@ -47,6 +49,7 @@ function build(opts: {
     version: 1,
     title: opts.title,
     description: opts.description,
+    theme: opts.theme,
     types,
     questions,
     settings: { standardize: true, balance: true, tieRule: "first" },
@@ -56,6 +59,7 @@ function build(opts: {
 // ---------------------------------------------------------------------------
 
 const animal = build({
+  theme: "pop",
   title: "あなたを動物にたとえると? 動物タイプ診断",
   description: "12の質問に答えると、あなたの性格にいちばん近い動物がわかります。",
   types: [
@@ -123,6 +127,7 @@ const animal = build({
 // ---------------------------------------------------------------------------
 
 const manga = build({
+  theme: "mono",
   title: "漫画の登場人物にたとえると? キャラタイプ診断",
   description: "もしあなたが少年漫画の登場人物だったら、どんな役回り? 10の質問で診断します。",
   types: [
@@ -254,6 +259,7 @@ const manga = build({
 // ---------------------------------------------------------------------------
 
 const rpg = build({
+  theme: "night",
   title: "異世界に転生したら? RPG職業診断",
   description: "剣と魔法の世界に生まれ変わったら、あなたの職業は何? 10の質問で診断します。",
   types: [
@@ -385,6 +391,7 @@ const rpg = build({
 // ---------------------------------------------------------------------------
 
 const weather = build({
+  theme: "pastel",
   title: "あなたを天気にたとえると? お天気タイプ診断",
   description: "晴れ、雨、雷、虹。あなたの性格はどんな空模様? 12の質問で診断します。",
   types: [
@@ -452,6 +459,7 @@ const weather = build({
 // ---------------------------------------------------------------------------
 
 const yokai = build({
+  theme: "wa",
   title: "あなたを妖怪にたとえると? 妖怪タイプ診断",
   description: "日本の昔話や言い伝えに登場する妖怪たち。あなたの性格にいちばん近いのはどれ? 12の質問で診断します。",
   types: [
