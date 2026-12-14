@@ -2,6 +2,11 @@ import "server-only";
 import { z } from "zod";
 import { QuizDefinitionSchema, firstIssueMessage, type QuizDefinition } from "./schema";
 import { withCalibration } from "./engine";
+import { SUPABASE_URL } from "./supabase/env";
+
+/** タイプ画像はこのサイトのストレージに上げたものだけ使える */
+export const TYPE_IMAGE_BUCKET = "shindan-type-images";
+const typeImagePrefix = () => `${SUPABASE_URL}/storage/v1/object/public/${TYPE_IMAGE_BUCKET}/`;
 
 export const SaveBodySchema = z.object({
   definition: z.unknown(),
@@ -12,6 +17,8 @@ export const SaveBodySchema = z.object({
 export function prepareDefinition(raw: unknown): { ok: true; def: QuizDefinition } | { ok: false; message: string } {
   const parsed = QuizDefinitionSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: firstIssueMessage(parsed.error) };
+  if (parsed.data.types.some((t) => t.image && !t.image.startsWith(typeImagePrefix())))
+    return { ok: false, message: "使えない画像があります" };
   return { ok: true, def: withCalibration(parsed.data) };
 }
 

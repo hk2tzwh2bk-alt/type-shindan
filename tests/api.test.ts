@@ -6,6 +6,7 @@ vi.mock("server-only", () => ({}));
 let currentUser: { id: string } | null = null;
 const store = new Map<string, { owner: string; def: unknown; visibility: string }>();
 
+vi.mock("@/lib/supabase/env", () => ({ SUPABASE_URL: "https://proj.supabase.co", SUPABASE_KEY: "k", supabaseConfigured: () => true }));
 vi.mock("@/lib/supabase/server", () => ({
   getCurrentUser: async () => currentUser,
 }));
@@ -61,6 +62,17 @@ describe("API", () => {
   it("不正な診断は 400", async () => {
     const res = await POST(req("POST", { definition: { ...SAMPLES["sample-asagohan"], types: [] } }));
     expect(res.status).toBe(400);
+  });
+
+  it("タイプ画像はこのサイトのストレージのものだけ使える", async () => {
+    const withImage = (image: string) => {
+      const d = structuredClone(SAMPLES["sample-asagohan"]);
+      d.types[0].image = image;
+      return { definition: d };
+    };
+    expect((await POST(req("POST", withImage("https://evil.example.com/a.png")))).status).toBe(400);
+    const ok = "https://proj.supabase.co/storage/v1/object/public/shindan-type-images/alice/1.webp";
+    expect((await POST(req("POST", withImage(ok)))).status).toBe(201);
   });
 
   it("作成者以外は編集も削除もできない", async () => {

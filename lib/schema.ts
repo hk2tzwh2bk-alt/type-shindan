@@ -23,6 +23,8 @@ export const QuizTypeSchema = z.object({
   id,
   name: z.string().trim().min(1, "タイプ名を入力してください").max(LIMITS.typeName),
   description: z.string().max(LIMITS.typeDescription),
+  /** 結果に出す画像のURL */
+  image: z.string().url().max(500).optional(),
 });
 
 /**

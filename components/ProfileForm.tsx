@@ -3,24 +3,10 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
+import { resizeImage } from "@/lib/resizeImage";
 
 const MAX_NAME = 30;
 const AVATAR_SIZE = 256;
-
-/** 画像を正方形に切り抜いて 256px の WebP にする */
-async function toAvatarBlob(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const side = Math.min(bitmap.width, bitmap.height);
-  const canvas = document.createElement("canvas");
-  canvas.width = AVATAR_SIZE;
-  canvas.height = AVATAR_SIZE;
-  const ctx = canvas.getContext("2d")!;
-  ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
-  bitmap.close();
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("画像を変換できませんでした"))), "image/webp", 0.85),
-  );
-}
 
 export function ProfileForm({ userId, initialName, initialAvatar }: { userId: string; initialName: string; initialAvatar: string | null }) {
   const router = useRouter();
@@ -38,7 +24,7 @@ export function ProfileForm({ userId, initialName, initialAvatar }: { userId: st
     if (!file) return;
     if (!file.type.startsWith("image/")) return setError("画像ファイルを選んでください");
     try {
-      const blob = await toAvatarBlob(file);
+      const blob = await resizeImage(file, { max: AVATAR_SIZE, square: true });
       setPending(blob);
       setPreview(URL.createObjectURL(blob));
       setError("");

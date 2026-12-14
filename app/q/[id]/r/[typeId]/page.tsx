@@ -28,8 +28,12 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   return {
     title,
     description: data.types[0].description.slice(0, 120),
-    openGraph: { title, description: data.types[0].description.slice(0, 120) },
-    twitter: { card: "summary" },
+    openGraph: {
+      title,
+      description: data.types[0].description.slice(0, 120),
+      ...(data.types[0].image ? { images: [data.types[0].image] } : {}),
+    },
+    twitter: { card: data.types[0].image ? "summary_large_image" : "summary" },
   };
 }
 
@@ -45,6 +49,10 @@ export default async function ResultPage(props: Props) {
       <div className="mt-3 space-y-10">
         {types.map((t) => (
           <section key={t.id}>
+            {t.image && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={t.image} alt={t.name} className="mb-6 max-h-[28rem] w-auto max-w-full rounded-2xl" />
+            )}
             <h1 className="font-display text-4xl leading-tight text-cobalt sm:text-5xl">{t.name}</h1>
             {t.description && <p className="mt-5 max-w-[34em] whitespace-pre-wrap text-lg leading-loose">{t.description}</p>}
           </section>

@@ -19,6 +19,7 @@ import { RateBars } from "./RateBars";
 import { QuizPlayer } from "./QuizPlayer";
 import { useBalance } from "./useBalance";
 import { IdeasDialog } from "./IdeasDialog";
+import { TypeImageInput } from "./TypeImageInput";
 import { likertTypes, losesDetail, optionType, setLikertTypes, setOptionType, toEasy } from "@/lib/easyScoring";
 
 type Props =
@@ -493,6 +494,20 @@ function TypesTab({ def, update }: { def: QuizDefinition; update: (fn: (d: QuizD
                 placeholder="結果ページに出る説明"
                 onChange={(e) => setType(i, { description: e.target.value })}
               />
+              <TypeImageInput
+                value={t.image}
+                label={`タイプ${i + 1}の画像`}
+                onChange={(url) =>
+                  update((d) => ({
+                    ...d,
+                    types: d.types.map((x, j) => {
+                      if (j !== i) return x;
+                      const { image: _old, ...rest } = x;
+                      return url ? { ...rest, image: url } : rest;
+                    }),
+                  }))
+                }
+              />
             </div>
           </li>
         ))}
@@ -928,6 +943,10 @@ function PreviewDialog({ def, onClose }: { def: QuizDefinition; onClose: () => v
             <p className="font-bold">{types.length > 1 ? "同点でこの2つのタイプです" : "結果"}</p>
             {types.map((t) => (
               <div key={t.id}>
+                {t.image && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={t.image} alt="" className="mb-4 max-h-72 w-auto max-w-full rounded-2xl" />
+                )}
                 <p className="font-display text-3xl text-cobalt">{t.name || "(名前なし)"}</p>
                 <p className="mt-3 whitespace-pre-wrap">{t.description}</p>
               </div>
