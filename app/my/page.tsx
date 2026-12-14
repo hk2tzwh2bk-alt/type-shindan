@@ -58,8 +58,8 @@ export default async function MyPage() {
       ) : (
         <ul className="divide-y divide-line rounded-2xl bg-card">
           {quizzes.map((q) => (
-            <li key={q.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
-              <div className="min-w-0 flex-1">
+            <li key={q.id} className="flex flex-col gap-3 px-5 py-4 md:flex-row md:items-center md:gap-4">
+              <div className="min-w-0 md:flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${TONE[q.visibility]}`}>{LABEL[q.visibility]}</span>
                   <Link href={`/edit/${encodeURIComponent(q.id)}`} className="font-bold hover:underline">
@@ -71,7 +71,7 @@ export default async function MyPage() {
                   {new Date(q.updatedAt).toLocaleDateString("ja-JP")} 更新
                 </p>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1">
                 <Link href={`/edit/${encodeURIComponent(q.id)}`} className="btn btn-quiet py-1.5">
                   編集
                 </Link>
