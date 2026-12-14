@@ -64,6 +64,8 @@ export const SettingsSchema = z.object({
   standardize: z.boolean(),
   balance: z.boolean(),
   tieRule: z.enum(["first", "showBoth"]),
+  /** 編集画面で「かんたん点数設定」を使うか。判定には使わない */
+  easyScoring: z.boolean().optional(),
 });
 
 export const QuizDefinitionSchema = z

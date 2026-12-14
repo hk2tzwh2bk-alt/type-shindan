@@ -18,6 +18,8 @@ import type { Warning } from "@/lib/engine";
 import { RateBars } from "./RateBars";
 import { QuizPlayer } from "./QuizPlayer";
 import { useBalance } from "./useBalance";
+import { IdeasDialog } from "./IdeasDialog";
+import { likertTypes, losesDetail, optionType, setLikertTypes, setOptionType, toEasy } from "@/lib/easyScoring";
 
 type Props =
   | { mode: "new" }
@@ -54,7 +56,7 @@ function blankQuiz(): QuizDefinition {
       { id: b, name: "", description: "" },
     ],
     questions: [{ id: newId(), kind: "likert", text: "", points: { [a]: 3, [b]: -3 } }],
-    settings: { standardize: true, balance: false, tieRule: "first" },
+    settings: { standardize: true, balance: false, tieRule: "first", easyScoring: true },
   };
 }
 
@@ -570,17 +572,16 @@ function TypePoints({
 function QuestionsTab({ def, update }: { def: QuizDefinition; update: (fn: (d: QuizDefinition) => QuizDefinition) => void }) {
   const setQ = (i: number, q: Question) => update((d) => ({ ...d, questions: d.questions.map((x, j) => (j === i ? q : x)) }));
   const full = def.questions.length >= LIMITS.maxQuestions;
+  const easy = def.settings.easyScoring === true;
+  const [ideasOpen, setIdeasOpen] = useState(false);
 
-  function addLikert() {
+  function addLikert(text = "") {
     update((d) => ({
       ...d,
-      questions: [
-        ...d.questions,
-        { id: newId(), kind: "likert", text: "", points: {} },
-      ],
+      questions: [...d.questions, { id: newId(), kind: "likert", text, points: {} }],
     }));
   }
-  function addChoice() {
+  function addChoice(text = "") {
     update((d) => ({
       ...d,
       questions: [
@@ -588,15 +589,45 @@ function QuestionsTab({ def, update }: { def: QuizDefinition; update: (fn: (d: Q
         {
           id: newId(),
           kind: "choice",
-          text: "",
+          text,
           options: [0, 1, 2].map(() => ({ id: newId(), label: "", points: {} })),
         },
       ],
     }));
   }
+  function setEasy(on: boolean) {
+    if (on === easy) return;
+    if (on && def.questions.some(losesDetail) && !window.confirm("細かく付けた点数の一部が消えます。かんたん点数設定に切り替えますか?")) return;
+    update((d) => ({
+      ...d,
+      settings: { ...d.settings, easyScoring: on },
+      questions: on ? d.questions.map(toEasy) : d.questions,
+    }));
+  }
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="radiogroup" aria-label="点数のつけ方" className="inline-flex rounded-full bg-card p-1">
+          {([
+            [true, "かんたん"],
+            [false, "点数を細かく"],
+          ] as const).map(([v, label]) => (
+            <button
+              key={label}
+              role="radio"
+              aria-checked={easy === v}
+              className={`rounded-full px-4 py-1.5 text-sm font-bold ${easy === v ? "bg-ink text-white" : "text-mute hover:text-ink"}`}
+              onClick={() => setEasy(v)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <button className="btn btn-quiet py-1.5" disabled={full} onClick={() => setIdeasOpen(true)}>
+          アイデアから追加
+        </button>
+      </div>
       <ol className="space-y-4">
         {def.questions.map((q, i) => (
           <li key={q.id} className="rounded-2xl bg-card p-4 sm:p-5">
@@ -624,26 +655,76 @@ function QuestionsTab({ def, update }: { def: QuizDefinition; update: (fn: (d: Q
               onChange={(e) => setQ(i, { ...q, text: e.target.value })}
             />
             {q.kind === "likert" ? (
-              <LikertEditor q={q} types={def.types} onChange={(nq) => setQ(i, nq)} />
+              <LikertEditor q={q} types={def.types} easy={easy} onChange={(nq) => setQ(i, nq)} />
             ) : (
-              <ChoiceEditor q={q} types={def.types} onChange={(nq) => setQ(i, nq)} />
+              <ChoiceEditor q={q} types={def.types} easy={easy} onChange={(nq) => setQ(i, nq)} />
             )}
           </li>
         ))}
       </ol>
       <div className="grid gap-2 sm:grid-cols-2">
-        <button className="btn btn-quiet py-3" disabled={full} onClick={addLikert}>
+        <button className="btn btn-quiet py-3" disabled={full} onClick={() => addLikert()}>
           5段階の質問を追加
         </button>
-        <button className="btn btn-quiet py-3" disabled={full} onClick={addChoice}>
+        <button className="btn btn-quiet py-3" disabled={full} onClick={() => addChoice()}>
           選択肢の質問を追加
         </button>
       </div>
+      {ideasOpen && (
+        <IdeasDialog
+          used={new Set(def.questions.map((q) => q.text))}
+          onAdd={(kind, text) => (kind === "likert" ? addLikert(text) : addChoice(text))}
+          onClose={() => setIdeasOpen(false)}
+        />
+      )}
     </div>
   );
 }
 
-function LikertEditor({ q, types, onChange }: { q: LikertQuestion; types: QuizType[]; onChange: (q: LikertQuestion) => void }) {
+/** タイプを1つ選ぶ */
+function TypeSelect({
+  types,
+  value,
+  onChange,
+  label,
+  empty,
+  className = "",
+}: {
+  types: QuizType[];
+  value: string | null;
+  onChange: (v: string | null) => void;
+  label: string;
+  empty: string;
+  className?: string;
+}) {
+  return (
+    <select className={`field ${className}`} aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
+      <option value="">{empty}</option>
+      {types.map((t, i) => (
+        <option key={t.id} value={t.id}>
+          {t.name || `タイプ ${i + 1}`}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function LikertEditor({ q, types, easy, onChange }: { q: LikertQuestion; types: QuizType[]; easy: boolean; onChange: (q: LikertQuestion) => void }) {
+  if (easy) {
+    const { agree, disagree } = likertTypes(q);
+    return (
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm">
+          <span className="mb-1 block font-bold text-cobalt">そう思う人は</span>
+          <TypeSelect types={types} value={agree} empty="選ばない" label="そう思う人のタイプ" onChange={(v) => onChange(setLikertTypes(q, v, disagree))} />
+        </label>
+        <label className="block text-sm">
+          <span className="mb-1 block font-bold text-rose">そう思わない人は</span>
+          <TypeSelect types={types} value={disagree} empty="選ばない" label="そう思わない人のタイプ" onChange={(v) => onChange(setLikertTypes(q, agree, v))} />
+        </label>
+      </div>
+    );
+  }
   return (
     <div className="space-y-2">
       <p className="text-xs text-mute">
@@ -654,15 +735,15 @@ function LikertEditor({ q, types, onChange }: { q: LikertQuestion; types: QuizTy
   );
 }
 
-function ChoiceEditor({ q, types, onChange }: { q: ChoiceQuestion; types: QuizType[]; onChange: (q: ChoiceQuestion) => void }) {
+function ChoiceEditor({ q, types, easy, onChange }: { q: ChoiceQuestion; types: QuizType[]; easy: boolean; onChange: (q: ChoiceQuestion) => void }) {
   const setOpt = (oi: number, patch: Partial<ChoiceQuestion["options"][number]>) =>
     onChange({ ...q, options: q.options.map((o, j) => (j === oi ? { ...o, ...patch } : o)) });
 
   return (
-    <div className="space-y-3">
+    <div className={easy ? "space-y-5 sm:space-y-3" : "space-y-3"}>
       {q.options.map((o, oi) => (
-        <div key={o.id} className="rounded-xl border-[1.5px] border-line p-3">
-          <div className="mb-3 flex gap-2">
+        <div key={o.id} className={easy ? "" : "rounded-xl border-[1.5px] border-line p-3"}>
+          <div className={`flex flex-wrap gap-2 sm:flex-nowrap ${easy ? "" : "mb-3"}`}>
             <input
               className="field"
               aria-label={`選択肢${oi + 1}`}
@@ -671,6 +752,16 @@ function ChoiceEditor({ q, types, onChange }: { q: ChoiceQuestion; types: QuizTy
               placeholder={`選択肢 ${oi + 1}`}
               onChange={(e) => setOpt(oi, { label: e.target.value })}
             />
+            {easy && (
+              <TypeSelect
+                types={types}
+                value={optionType(o)}
+                empty="向いているタイプ"
+                label={`選択肢${oi + 1}が向いているタイプ`}
+                className="min-w-0 flex-1 sm:w-48 sm:flex-none"
+                onChange={(v) => setOpt(oi, setOptionType(o, q.id, v))}
+              />
+            )}
             <button
               className="btn btn-danger shrink-0"
               aria-label={`選択肢${oi + 1}を削除`}
@@ -680,7 +771,9 @@ function ChoiceEditor({ q, types, onChange }: { q: ChoiceQuestion; types: QuizTy
               削除
             </button>
           </div>
-          <TypePoints types={types} points={o.points} label={o.label || `選択肢${oi + 1}`} onChange={(p) => setOpt(oi, { points: p })} />
+          {!easy && (
+            <TypePoints types={types} points={o.points} label={o.label || `選択肢${oi + 1}`} onChange={(p) => setOpt(oi, { points: p })} />
+          )}
         </div>
       ))}
       <button
