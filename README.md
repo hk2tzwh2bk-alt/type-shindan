@@ -4,6 +4,7 @@
 
 - みんなの診断:公開された診断を新着順・回答の多い順で一覧でき、タイトルと説明で検索できる
 - 作る人:Googleでログインして作る。作った診断はマイページから編集・削除できる。公開範囲は「公開(一覧に載る)」「限定公開(URLを知っている人だけ)」「非公開」
+- ログインしなくても「限定公開」「非公開」なら作れる。作ったブラウザか編集用リンク(`/edit/{id}#key=...`)で編集でき、あとでログインするとそのブラウザで作った診断が自分のものになる
 - 答える人:ログイン不要で回答し、結果URLをSNSに共有できる
 - 作成画面で、ランダム回答3,000回のシミュレーションによるタイプの出現率と警告を表示し、バランス調整(補正値)をかけられる
 
@@ -25,6 +26,7 @@
 テーブルは RLS をオンにしてポリシーを作らず、公開キーからは直接読み書きできない。読み書きは関数だけを通す。
 
 - 誰でも呼べる:`shindan_get`(公開中の診断)、`shindan_list`(一覧・検索)、`shindan_record_play`(回答数)
+- ログインなし(編集キーのハッシュで照合):`shindan_guest_create` / `shindan_guest_get_for_edit` / `shindan_guest_update` / `shindan_guest_delete`。一覧には載せられない。`shindan_claim`(ログイン中)で自分のものにする
 - ログイン中だけ:`shindan_create` / `shindan_update` / `shindan_delete` / `shindan_get_for_edit` / `shindan_my_list`。どれも `auth.uid()` が作成者と一致する行だけを扱う
 
 ログインは Supabase Auth の Google ログイン(`@supabase/ssr` で Cookie にセッションを持つ)。

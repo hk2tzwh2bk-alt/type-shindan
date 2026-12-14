@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { QuizDefinitionSchema, type QuizDefinition, type Visibility } from "./schema";
 import { SAMPLES } from "./samples";
@@ -156,6 +157,56 @@ export async function updateQuiz(id: string, def: QuizDefinition, visibility: Vi
 export async function deleteQuiz(id: string): Promise<boolean> {
   const db = await createSupabaseServer();
   const { data, error } = await db.rpc("shindan_delete", { p_id: id });
+  if (error) throw error;
+  return data === true;
+}
+
+// ---------- ログインせずに作った診断(編集キーで編集する) ----------
+
+const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
+
+export async function guestCreateQuiz(id: string, key: string, def: QuizDefinition, visibility: Exclude<Visibility, "public">) {
+  const { error } = await anon().rpc("shindan_guest_create", {
+    p_id: id,
+    p_definition: def,
+    p_published: visibility === "unlisted",
+    p_key_hash: hashKey(key),
+  });
+  if (error) throw error;
+}
+
+export async function guestGetForEdit(id: string, key: string): Promise<{ definition: QuizDefinition; visibility: Visibility; hidden: boolean } | null> {
+  const { data, error } = await anon().rpc("shindan_guest_get_for_edit", { p_id: id, p_key_hash: hashKey(key) });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : null;
+  if (!row) return null;
+  const parsed = QuizDefinitionSchema.safeParse(row.definition);
+  if (!parsed.success) return null;
+  return { definition: parsed.data, visibility: row.published ? "unlisted" : "private", hidden: Boolean(row.hidden) };
+}
+
+/** キーが違えば false */
+export async function guestUpdateQuiz(id: string, key: string, def: QuizDefinition, visibility: Exclude<Visibility, "public">) {
+  const { data, error } = await anon().rpc("shindan_guest_update", {
+    p_id: id,
+    p_key_hash: hashKey(key),
+    p_definition: def,
+    p_published: visibility === "unlisted",
+  });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function guestDeleteQuiz(id: string, key: string) {
+  const { data, error } = await anon().rpc("shindan_guest_delete", { p_id: id, p_key_hash: hashKey(key) });
+  if (error) throw error;
+  return data === true;
+}
+
+/** ログイン中の人のものにする。キーが違えば false */
+export async function claimQuiz(id: string, key: string) {
+  const db = await createSupabaseServer();
+  const { data, error } = await db.rpc("shindan_claim", { p_id: id, p_key_hash: hashKey(key) });
   if (error) throw error;
   return data === true;
 }

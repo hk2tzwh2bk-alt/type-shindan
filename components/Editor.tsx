@@ -20,12 +20,21 @@ import { QuizPlayer } from "./QuizPlayer";
 import { useBalance } from "./useBalance";
 import { IdeasDialog } from "./IdeasDialog";
 import { TypeImageInput } from "./TypeImageInput";
+import { editLink, removeGuestKeys, setGuestKey } from "@/lib/guestKeys";
 import { THEME_IDS, THEMES, themeStyle } from "@/lib/themes";
 import { likertTypes, losesDetail, optionType, setLikertTypes, setOptionType, toEasy } from "@/lib/easyScoring";
 
 type Props =
-  | { mode: "new" }
-  | { mode: "edit"; id: string; initial: QuizDefinition; initialVisibility: Visibility; justCreated?: boolean };
+  | { mode: "new"; loggedIn: boolean }
+  | {
+      mode: "edit";
+      id: string;
+      initial: QuizDefinition;
+      initialVisibility: Visibility;
+      justCreated?: boolean;
+      /** ログインせずに作った診断の編集キー */
+      guestKey?: string;
+    };
 
 type Draft = { def: QuizDefinition; visibility: Visibility; savedAt: number };
 
@@ -95,10 +104,15 @@ function readDraft(key: string): Draft | null {
 export function Editor(props: Props) {
   const router = useRouter();
   const key = draftKey(props);
+  const guest = props.mode === "new" ? !props.loggedIn : Boolean(props.guestKey);
+  const guestKey = props.mode === "edit" ? props.guestKey : undefined;
+  const loginHref = `/login?next=${encodeURIComponent(props.mode === "new" ? "/new" : `/edit/${props.id}`)}`;
   const [def, setDef] = useState<QuizDefinition>(() =>
     props.mode === "edit" ? stripCalibration(props.initial) : blankQuiz(),
   );
-  const [visibility, setVisibility] = useState<Visibility>(props.mode === "edit" ? props.initialVisibility : "public");
+  const [visibility, setVisibility] = useState<Visibility>(
+    props.mode === "edit" ? props.initialVisibility : guest ? "unlisted" : "public",
+  );
   const [tab, setTab] = useState<TabKey>("basic");
   const [loaded, setLoaded] = useState(false);
   const [restorable, setRestorable] = useState<Draft | null>(null);
@@ -114,7 +128,7 @@ export function Editor(props: Props) {
     if (d) {
       if (props.mode === "new") {
         setDef(d.def);
-        setVisibility(d.visibility ?? "public");
+        setVisibility(guest && d.visibility === "public" ? "unlisted" : (d.visibility ?? (guest ? "unlisted" : "public")));
       } else if (JSON.stringify(d.def) !== JSON.stringify(stripCalibration(props.initial))) {
         setRestorable(d);
       }
@@ -166,14 +180,12 @@ export function Editor(props: Props) {
     setMessage(null);
     try {
       const body = JSON.stringify({ definition: parsed.data, visibility });
+      const headers: Record<string, string> = { "content-type": "application/json" };
+      if (guestKey) headers["x-edit-key"] = guestKey;
       const res =
         props.mode === "new"
-          ? await fetch("/api/quizzes", { method: "POST", headers: { "content-type": "application/json" }, body })
-          : await fetch(`/api/quizzes/${encodeURIComponent(props.id)}`, {
-              method: "PUT",
-              headers: { "content-type": "application/json" },
-              body,
-            });
+          ? await fetch("/api/quizzes", { method: "POST", headers, body })
+          : await fetch(`/api/quizzes/${encodeURIComponent(props.id)}`, { method: "PUT", headers, body });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setMessage({ tone: "error", text: data.error ?? `保存できませんでした(${res.status})` });
@@ -182,6 +194,7 @@ export function Editor(props: Props) {
       setDirty(false);
       localStorage.removeItem(key);
       if (props.mode === "new") {
+        if (data.key) setGuestKey(data.id, data.key);
         router.replace(`/edit/${encodeURIComponent(data.id)}?created=1`);
       } else {
         setMessage({ tone: "ok", text: "保存しました" });
@@ -250,7 +263,9 @@ export function Editor(props: Props) {
         )}
       </div>
 
-      {props.mode === "edit" && <SharePanel id={props.id} visibility={props.initialVisibility} justCreated={props.justCreated} />}
+      {props.mode === "edit" && (
+        <SharePanel id={props.id} visibility={props.initialVisibility} justCreated={props.justCreated} guestKey={guestKey} />
+      )}
 
       {restorable && (
         <div className="mb-6 rounded-xl border-[1.5px] border-marigold bg-card p-4 text-sm">
@@ -260,7 +275,7 @@ export function Editor(props: Props) {
               className="btn btn-primary"
               onClick={() => {
                 setDef(restorable.def);
-                setVisibility(restorable.visibility ?? "public");
+                setVisibility(guest && restorable.visibility === "public" ? "unlisted" : (restorable.visibility ?? "public"));
                 setDirty(true);
                 setRestorable(null);
               }}
@@ -281,13 +296,26 @@ export function Editor(props: Props) {
       )}
 
       <div role="tabpanel">
-        {tab === "basic" && <BasicTab def={def} visibility={visibility} update={update} setVisibility={(v) => { setVisibility(v); setDirty(true); }} />}
-        {tab === "types" && <TypesTab def={def} update={update} />}
+        {tab === "basic" && (
+          <BasicTab
+            def={def}
+            visibility={visibility}
+            update={update}
+            setVisibility={(v) => {
+              setVisibility(v);
+              setDirty(true);
+            }}
+            loginHref={guest ? loginHref : undefined}
+          />
+        )}
+        {tab === "types" && <TypesTab def={def} update={update} loginHref={guest ? loginHref : undefined} />}
         {tab === "questions" && <QuestionsTab def={def} update={update} />}
         {tab === "balance" && (
           <BalanceTab def={def} update={update} balance={balance} pending={pending} typeName={typeName} />
         )}
       </div>
+
+      {props.mode === "edit" && guestKey && <GuestDeleteButton id={props.id} guestKey={guestKey} title={def.title} />}
 
       {previewing && <PreviewDialog def={previewDef} onClose={() => setPreviewing(false)} />}
     </div>
@@ -310,11 +338,14 @@ function BasicTab({
   visibility,
   update,
   setVisibility,
+  loginHref,
 }: {
   def: QuizDefinition;
   visibility: Visibility;
   update: (fn: (d: QuizDefinition) => QuizDefinition) => void;
   setVisibility: (v: Visibility) => void;
+  /** ログインしていないときだけ渡す */
+  loginHref?: string;
 }) {
   return (
     <div className="space-y-7">
@@ -400,22 +431,47 @@ function BasicTab({
       <fieldset>
         <Label>公開範囲</Label>
         <div className="space-y-3">
-          {VISIBILITY_OPTIONS.map(([v, label, hint]) => (
-            <label key={v} className="flex cursor-pointer items-start gap-2.5">
-              <input
-                type="radio"
-                name="visibility"
-                className="mt-1.5 size-4 shrink-0 accent-cobalt"
-                checked={visibility === v}
-                onChange={() => setVisibility(v)}
-              />
-              <span>
-                <span className="block font-medium">{label}</span>
-                <span className="block text-sm text-mute">{hint}</span>
-              </span>
-            </label>
-          ))}
+          {VISIBILITY_OPTIONS.map(([v, label, hint]) => {
+            const locked = Boolean(loginHref) && v === "public";
+            return (
+              <label key={v} className={`flex items-start gap-2.5 ${locked ? "" : "cursor-pointer"}`}>
+                <input
+                  type="radio"
+                  name="visibility"
+                  className="mt-1.5 size-4 shrink-0 accent-cobalt"
+                  checked={visibility === v}
+                  disabled={locked}
+                  onChange={() => setVisibility(v)}
+                />
+                <span>
+                  <span className={`block font-medium ${locked ? "text-mute" : ""}`}>{label}</span>
+                  <span className="block text-sm text-mute">
+                    {locked ? (
+                      <>
+                        一覧に載せるには
+                        <a href={loginHref} className="font-bold text-cobalt underline underline-offset-4">
+                          ログイン
+                        </a>
+                        が必要です
+                      </>
+                    ) : (
+                      hint
+                    )}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
         </div>
+        {loginHref && (
+          <p className="mt-4 text-sm text-mute">
+            保存すると
+            <a href="/terms" target="_blank" className="underline underline-offset-4">
+              利用規約
+            </a>
+            に同意したことになります
+          </p>
+        )}
       </fieldset>
     </div>
   );
@@ -483,7 +539,15 @@ function RowTools({ onUp, onDown, onDelete, deleteLabel }: { onUp?: () => void; 
   );
 }
 
-function TypesTab({ def, update }: { def: QuizDefinition; update: (fn: (d: QuizDefinition) => QuizDefinition) => void }) {
+function TypesTab({
+  def,
+  update,
+  loginHref,
+}: {
+  def: QuizDefinition;
+  update: (fn: (d: QuizDefinition) => QuizDefinition) => void;
+  loginHref?: string;
+}) {
   const setType = (i: number, patch: Partial<QuizType>) =>
     update((d) => ({ ...d, types: d.types.map((t, j) => (j === i ? { ...t, ...patch } : t)) }));
 
@@ -531,6 +595,15 @@ function TypesTab({ def, update }: { def: QuizDefinition; update: (fn: (d: QuizD
                 placeholder="結果ページに出る説明"
                 onChange={(e) => setType(i, { description: e.target.value })}
               />
+              {loginHref && !t.image ? (
+                <p className="text-sm text-mute">
+                  画像は
+                  <a href={loginHref} className="font-bold text-cobalt underline underline-offset-4">
+                    ログイン
+                  </a>
+                  すると追加できます
+                </p>
+              ) : (
               <TypeImageInput
                 value={t.image}
                 label={`タイプ${i + 1}の画像`}
@@ -545,6 +618,7 @@ function TypesTab({ def, update }: { def: QuizDefinition; update: (fn: (d: QuizD
                   }))
                 }
               />
+              )}
             </div>
           </li>
         ))}
@@ -1009,33 +1083,63 @@ function PreviewDialog({ def, onClose }: { def: QuizDefinition; onClose: () => v
 
 // ---------------- 公開URL ----------------
 
-function SharePanel({ id, visibility, justCreated }: { id: string; visibility: Visibility; justCreated?: boolean }) {
+function SharePanel({
+  id,
+  visibility,
+  justCreated,
+  guestKey,
+}: {
+  id: string;
+  visibility: Visibility;
+  justCreated?: boolean;
+  guestKey?: string;
+}) {
   const [origin, setOrigin] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"" | "public" | "edit">("");
   const [open, setOpen] = useState(Boolean(justCreated));
   useEffect(() => setOrigin(window.location.origin), []);
   const publicUrl = `${origin}/q/${id}`;
-  const copy = async () => {
+  const editUrl = guestKey ? editLink(origin, id, guestKey) : "";
+  const copy = async (kind: "public" | "edit") => {
+    const value = kind === "public" ? publicUrl : editUrl;
     try {
-      await navigator.clipboard.writeText(publicUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(value);
+      setCopied(kind);
+      setTimeout(() => setCopied(""), 2000);
     } catch {
-      window.prompt("コピーしてください", publicUrl);
+      window.prompt("コピーしてください", value);
     }
   };
-  const note =
-    visibility === "private" ? "非公開なので回答できません。" : "";
+  const note = visibility === "private" ? "非公開なので回答できません。" : "";
+  const editBlock = guestKey && (
+    <div className="space-y-2 border-t border-line pt-4">
+      <p className="font-bold">編集用リンク</p>
+      <p className="text-sm text-mute">ほかの端末やブラウザで編集するときに使います。控えておいてください。</p>
+      <button className="btn btn-quiet" onClick={() => copy("edit")}>
+        {copied === "edit" ? "コピーしました" : "編集用リンクをコピー"}
+      </button>
+    </div>
+  );
   if (!open) {
     return (
-      <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <span className="text-mute">回答用URL</span>
-        <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="break-all font-medium underline underline-offset-4">
-          {publicUrl.replace(/^https?:\/\//, "")}
-        </a>
-        <button className="font-bold text-cobalt" onClick={copy}>
-          {copied ? "コピーしました" : "コピー"}
-        </button>
+      <div className="mb-6 space-y-1 text-sm">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="text-mute">回答用URL</span>
+          <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="break-all font-medium underline underline-offset-4">
+            {publicUrl.replace(/^https?:\/\//, "")}
+          </a>
+          <button className="font-bold text-cobalt" onClick={() => copy("public")}>
+            {copied === "public" ? "コピーしました" : "コピー"}
+          </button>
+        </div>
+        {guestKey && (
+          <div className="flex flex-wrap items-center gap-x-3">
+            <span className="text-mute">編集用リンク</span>
+            <button className="font-bold text-cobalt" onClick={() => copy("edit")}>
+              {copied === "edit" ? "コピーしました" : "コピー"}
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -1045,8 +1149,8 @@ function SharePanel({ id, visibility, justCreated }: { id: string; visibility: V
       {note && <p className="text-sm">{note}</p>}
       <p className="break-all rounded-lg bg-paper px-3 py-2 text-sm">{publicUrl}</p>
       <div className="flex flex-wrap gap-2">
-        <button className="btn btn-primary" onClick={copy}>
-          {copied ? "コピーしました" : "回答用URLをコピー"}
+        <button className="btn btn-primary" onClick={() => copy("public")}>
+          {copied === "public" ? "コピーしました" : "回答用URLをコピー"}
         </button>
         <a className="btn btn-quiet" href={publicUrl} target="_blank" rel="noopener noreferrer">
           公開ページを開く
@@ -1055,6 +1159,36 @@ function SharePanel({ id, visibility, justCreated }: { id: string; visibility: V
           閉じる
         </button>
       </div>
+      {editBlock}
     </section>
+  );
+}
+
+function GuestDeleteButton({ id, guestKey, title }: { id: string; guestKey: string; title: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  async function remove() {
+    if (!window.confirm(`「${title || "タイトルなし"}」を削除しますか?`)) return;
+    setBusy(true);
+    const res = await fetch(`/api/quizzes/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-edit-key": guestKey },
+    }).catch(() => null);
+    setBusy(false);
+    if (!res || !res.ok) {
+      const data = await res?.json().catch(() => ({}));
+      window.alert(data?.error ?? "削除できませんでした");
+      return;
+    }
+    removeGuestKeys([id]);
+    localStorage.removeItem(`shindan:draft:${id}`);
+    router.replace("/");
+  }
+  return (
+    <div className="mt-16 text-right">
+      <button className="text-sm text-mute underline underline-offset-4 hover:text-rose" onClick={remove} disabled={busy}>
+        {busy ? "削除中…" : "この診断を削除"}
+      </button>
+    </div>
   );
 }

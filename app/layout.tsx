@@ -4,6 +4,7 @@ import { Dela_Gothic_One, Mochiy_Pop_One, Shippori_Mincho_B1, Zen_Kaku_Gothic_Ne
 import "./globals.css";
 import { SITE_NAME, siteUrl } from "@/lib/site";
 import { getCurrentUser } from "@/lib/supabase/server";
+import { ClaimGuestQuizzes } from "@/components/ClaimGuestQuizzes";
 
 const dela = Dela_Gothic_One({ weight: "400", subsets: ["latin"], variable: "--font-dela", preload: false, display: "swap" });
 // 診断のデザイン用(使うページでだけ読み込まれる)
@@ -31,6 +32,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="ja" className={`${dela.variable} ${mochiy.variable} ${mincho.variable} ${zen.variable}`}>
       <body className="flex flex-col">
+        {user && <ClaimGuestQuizzes />}
         <header className="mx-auto flex w-full max-w-5xl items-center gap-3 px-5 pt-4 pb-2">
           <Link href="/" className="font-display shrink-0 text-base text-ink no-underline sm:text-lg">
             {SITE_NAME}

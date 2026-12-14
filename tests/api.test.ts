@@ -25,6 +25,20 @@ vi.mock("@/lib/db", () => ({
     store.delete(id);
     return true;
   },
+  guestCreateQuiz: async (id: string, key: string, def: unknown, visibility: string) =>
+    void store.set(id, { owner: `key:${key}`, def, visibility }),
+  guestUpdateQuiz: async (id: string, key: string, def: unknown, visibility: string) => {
+    const row = store.get(id);
+    if (!row || row.owner !== `key:${key}`) return false;
+    store.set(id, { owner: row.owner, def, visibility });
+    return true;
+  },
+  guestDeleteQuiz: async (id: string, key: string) => {
+    const row = store.get(id);
+    if (!row || row.owner !== `key:${key}`) return false;
+    store.delete(id);
+    return true;
+  },
   getPublishedQuiz: async () => null,
   REPORT_REASONS: { rights: "", offensive: "", personal: "", other: "" },
   reportQuiz: async (id: string) => id === "exists",
@@ -34,10 +48,10 @@ const { POST } = await import("@/app/api/quizzes/route");
 const { PUT, DELETE } = await import("@/app/api/quizzes/[id]/route");
 const { POST: REPORT } = await import("@/app/api/quizzes/[id]/report/route");
 
-const req = (method: string, body?: unknown) =>
+const req = (method: string, body?: unknown, key?: string) =>
   new Request("http://localhost/api/quizzes", {
     method,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...(key ? { "x-edit-key": key } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
@@ -48,10 +62,27 @@ describe("API", () => {
     currentUser = { id: "alice" };
   });
 
-  it("ログインしていないと作成できない", async () => {
+  it("ログインしていないと一覧に載る診断は作れない", async () => {
     currentUser = null;
     const res = await POST(req("POST", { definition: SAMPLES["sample-asagohan"] }));
     expect(res.status).toBe(401);
+  });
+
+  it("ログインしていなくても限定公開なら作れ、編集キーで編集・削除できる", async () => {
+    currentUser = null;
+    const def = SAMPLES["sample-asagohan"];
+    const res = await POST(req("POST", { definition: def, visibility: "unlisted" }));
+    expect(res.status).toBe(201);
+    const { id, key } = await res.json();
+    expect(key).toMatch(/^[\w-]{32}$/);
+
+    const body = { definition: { ...def, title: "変更" }, visibility: "unlisted" };
+    expect((await PUT(req("PUT", body, "x".repeat(32)), ctx(id))).status).toBe(403);
+    expect((await PUT(req("PUT", { ...body, visibility: "public" }, key), ctx(id))).status).toBe(401);
+    expect((await PUT(req("PUT", body, key), ctx(id))).status).toBe(200);
+    expect((store.get(id)!.def as { title: string }).title).toBe("変更");
+    expect((await DELETE(req("DELETE", undefined, "x".repeat(32)), ctx(id))).status).toBe(403);
+    expect((await DELETE(req("DELETE", undefined, key), ctx(id))).status).toBe(200);
   });
 
   it("作成すると ID を返し、calibration を埋めて保存する", async () => {
