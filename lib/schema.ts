@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { THEME_IDS } from "./themes";
 
 export const LIMITS = {
   minTypes: 2,
@@ -78,6 +79,8 @@ export const QuizDefinitionSchema = z
     types: z.array(QuizTypeSchema).min(LIMITS.minTypes, "タイプは2つ以上必要です").max(LIMITS.maxTypes),
     questions: z.array(QuestionSchema).min(LIMITS.minQuestions, "質問は1つ以上必要です").max(LIMITS.maxQuestions),
     settings: SettingsSchema,
+    /** デザイン。未指定はスタンダード */
+    theme: z.enum(THEME_IDS).optional(),
     calibration: CalibrationSchema.optional(),
   })
   .superRefine((def, ctx) => {

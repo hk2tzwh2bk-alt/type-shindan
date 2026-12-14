@@ -20,6 +20,7 @@ import { QuizPlayer } from "./QuizPlayer";
 import { useBalance } from "./useBalance";
 import { IdeasDialog } from "./IdeasDialog";
 import { TypeImageInput } from "./TypeImageInput";
+import { THEME_IDS, THEMES, themeStyle } from "@/lib/themes";
 import { likertTypes, losesDetail, optionType, setLikertTypes, setOptionType, toEasy } from "@/lib/easyScoring";
 
 type Props =
@@ -338,6 +339,42 @@ function BasicTab({
           onChange={(e) => update((d) => ({ ...d, description: e.target.value }))}
         />
       </label>
+      <fieldset>
+        <Label hint="回答ページ・結果ページ・結果画像に使われます">デザイン</Label>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {THEME_IDS.map((id) => {
+            const selected = (def.theme ?? "standard") === id;
+            return (
+              <label
+                key={id}
+                style={themeStyle(id)}
+                className={`cursor-pointer rounded-2xl bg-paper p-3 text-ink outline-offset-2 has-focus-visible:outline-2 has-focus-visible:outline-ink ${
+                  selected ? "ring-[3px] ring-ink ring-offset-2 ring-offset-white" : "ring-1 ring-line"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="theme"
+                  className="sr-only"
+                  checked={selected}
+                  onChange={() => update((d) => ({ ...d, theme: id }))}
+                />
+                <span className="block rounded-xl bg-card px-3 py-3">
+                  <span className="font-display block truncate text-lg leading-tight text-cobalt">{THEMES[id].name}</span>
+                  <span className="mt-2 flex gap-1.5" aria-hidden>
+                    <span className="h-2 flex-1 rounded-full bg-cobalt" />
+                    <span className="h-2 w-5 rounded-full bg-rose" />
+                    <span className="h-2 w-3 rounded-full bg-marigold" />
+                  </span>
+                  <span className="mt-3 block w-fit rounded-full bg-cobalt px-3 py-0.5 text-xs font-bold text-on-accent" aria-hidden>
+                    はじめる
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
       <fieldset>
         <Label>同点になったとき</Label>
         <div className="space-y-2">
@@ -929,6 +966,7 @@ function PreviewDialog({ def, onClose }: { def: QuizDefinition; onClose: () => v
     <dialog
       ref={ref}
       onClose={onClose}
+      style={themeStyle(def.theme)}
       className="m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink backdrop:bg-ink/40 sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-2xl"
     >
       <div className="flex items-center justify-between border-b border-line px-5 py-3">

@@ -20,12 +20,13 @@ export function TypeImageInput({ value, onChange, label }: { value?: string; onC
     setBusy(true);
     setError("");
     try {
-      const blob = await resizeImage(file, { max: 1000 });
+      // 結果画像の生成で使えるよう JPEG にする
+      const blob = await resizeImage(file, { max: 1000, type: "image/jpeg" });
       const supabase = createSupabaseBrowser();
       const { data } = await supabase.auth.getUser();
       if (!data.user) throw new Error("not logged in");
-      const path = `${data.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
-      const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: "image/webp" });
+      const path = `${data.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" });
       if (upErr) throw upErr;
       onChange(supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl);
     } catch (err) {

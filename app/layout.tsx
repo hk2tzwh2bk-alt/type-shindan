@@ -1,11 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { Dela_Gothic_One, Zen_Kaku_Gothic_New } from "next/font/google";
+import { Dela_Gothic_One, Mochiy_Pop_One, Shippori_Mincho_B1, Zen_Kaku_Gothic_New } from "next/font/google";
 import "./globals.css";
 import { SITE_NAME, siteUrl } from "@/lib/site";
 import { getCurrentUser } from "@/lib/supabase/server";
 
 const dela = Dela_Gothic_One({ weight: "400", subsets: ["latin"], variable: "--font-dela", preload: false, display: "swap" });
+// 診断のデザイン用(使うページでだけ読み込まれる)
+const mochiy = Mochiy_Pop_One({ weight: "400", subsets: ["latin"], variable: "--font-mochiy", preload: false, display: "swap" });
+const mincho = Shippori_Mincho_B1({ weight: "800", subsets: ["latin"], variable: "--font-mincho", preload: false, display: "swap" });
 const zen = Zen_Kaku_Gothic_New({
   weight: ["400", "500", "700"],
   subsets: ["latin"],
@@ -26,7 +29,7 @@ export const viewport: Viewport = { themeColor: "#e8ebf1" };
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
   return (
-    <html lang="ja" className={`${dela.variable} ${zen.variable}`}>
+    <html lang="ja" className={`${dela.variable} ${mochiy.variable} ${mincho.variable} ${zen.variable}`}>
       <body className="flex flex-col">
         <header className="mx-auto flex w-full max-w-5xl items-center gap-3 px-5 pt-4 pb-2">
           <Link href="/" className="font-display shrink-0 text-base text-ink no-underline sm:text-lg">

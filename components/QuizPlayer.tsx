@@ -157,7 +157,7 @@ export function QuizPlayer({ def, quizId, onFinish }: Props) {
               onClick={() => answer(o.id)}
               aria-pressed={current === o.id}
               className={`rounded-xl border-[1.5px] px-4 py-3.5 text-left font-medium transition-colors ${
-                current === o.id ? "border-cobalt bg-cobalt text-white" : "border-line bg-card hover:border-ink"
+                current === o.id ? "border-cobalt bg-cobalt text-on-accent" : "border-line bg-card hover:border-ink"
               }`}
             >
               {o.label || `選択肢 ${oi + 1}`}

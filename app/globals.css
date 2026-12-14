@@ -12,6 +12,7 @@
   --color-rose: #e0466f;
   --color-rose-soft: #fbe3ea;
   --color-cobalt-soft: #e2e7fd;
+  --color-on-accent: #ffffff;
 
   --font-display: var(--font-dela), "Hiragino Sans", sans-serif;
   --font-sans: var(--font-zen), "Hiragino Sans", "Noto Sans JP", sans-serif;
@@ -106,7 +107,7 @@ textarea.field {
 }
 .btn-primary {
   background: var(--color-cobalt);
-  color: white;
+  color: var(--color-on-accent);
 }
 .btn-primary:hover {
   background: var(--color-cobalt-deep);
