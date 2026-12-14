@@ -69,7 +69,7 @@ export default async function ResultPage(props: Props) {
           <ShareBox text={`「${def.title}」の結果は ${names} でした`} path={`/q/${encodeURIComponent(id)}`} image={image} />
           <div className="flex flex-wrap gap-3">
             <Link href={`/q/${encodeURIComponent(id)}`} className="btn btn-primary px-8 py-3 text-base">
-              自分もやってみる
+              もう一度やる
             </Link>
             <Link href="/" className="btn btn-quiet px-6 py-3 text-base">
               ほかの診断を見る
