@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/supabase/server";
@@ -21,6 +22,13 @@ export default async function LoginPage({ searchParams }: Props) {
         </p>
       )}
       <GoogleLoginButton next={next} />
+      <p className="text-xs text-mute">
+        ログインすると
+        <Link href="/terms" className="underline underline-offset-2">
+          利用規約
+        </Link>
+        に同意したことになります。
+      </p>
     </main>
   );
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { listMyQuizzes } from "@/lib/db";
+import { isAdmin, listMyQuizzes } from "@/lib/db";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { DeleteQuizButton } from "@/components/DeleteQuizButton";
 
@@ -17,7 +17,7 @@ const TONE = {
 export default async function MyPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/my");
-  const quizzes = await listMyQuizzes();
+  const [quizzes, admin] = await Promise.all([listMyQuizzes(), isAdmin()]);
 
   return (
     <main className="mx-auto max-w-3xl px-5 py-10">
@@ -39,9 +39,16 @@ export default async function MyPage() {
             </p>
           </div>
         </div>
-        <form action="/auth/signout" method="post">
-          <button className="btn btn-quiet">ログアウト</button>
-        </form>
+        <div className="flex flex-wrap gap-2">
+          {admin && (
+            <Link href="/admin" className="btn btn-quiet">
+              報告を確認
+            </Link>
+          )}
+          <form action="/auth/signout" method="post">
+            <button className="btn btn-quiet">ログアウト</button>
+          </form>
+        </div>
       </div>
 
       <div className="mt-10 mb-4 flex items-end justify-between gap-4">
@@ -62,6 +69,7 @@ export default async function MyPage() {
               <div className="min-w-0 md:flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${TONE[q.visibility]}`}>{LABEL[q.visibility]}</span>
+                  {q.hidden && <span className="rounded-full bg-rose-soft px-2.5 py-0.5 text-xs font-bold text-rose">運営により非表示</span>}
                   <Link href={`/edit/${encodeURIComponent(q.id)}`} className="font-bold hover:underline">
                     {q.title || "(タイトルなし)"}
                   </Link>

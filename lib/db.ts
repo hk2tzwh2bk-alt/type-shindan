@@ -106,6 +106,8 @@ export type MyQuiz = {
   questionCount: number;
   playCount: number;
   updatedAt: string;
+  /** 運営が非表示にした */
+  hidden: boolean;
 };
 
 export async function listMyQuizzes(): Promise<MyQuiz[]> {
@@ -120,6 +122,7 @@ export async function listMyQuizzes(): Promise<MyQuiz[]> {
     questionCount: Number(r.question_count ?? 0),
     playCount: Number(r.play_count ?? 0),
     updatedAt: String(r.updated_at ?? ""),
+    hidden: Boolean(r.hidden),
   }));
 }
 
@@ -155,4 +158,69 @@ export async function deleteQuiz(id: string): Promise<boolean> {
   const { data, error } = await db.rpc("shindan_delete", { p_id: id });
   if (error) throw error;
   return data === true;
+}
+
+// ---------- 報告 ----------
+
+export const REPORT_REASONS = {
+  rights: "権利を侵害している(画像・キャラクターなど)",
+  offensive: "不快・攻撃的な内容",
+  personal: "個人情報が含まれている",
+  other: "その他",
+} as const;
+export type ReportReason = keyof typeof REPORT_REASONS;
+
+/** 報告する。対象の診断がなければ false */
+export async function reportQuiz(id: string, reason: ReportReason, detail: string): Promise<boolean> {
+  const db = await createSupabaseServer();
+  const { data, error } = await db.rpc("shindan_report", { p_quiz_id: id, p_reason: reason, p_detail: detail });
+  if (error) throw error;
+  return Boolean(data);
+}
+
+// ---------- 運営 ----------
+
+export async function isAdmin(): Promise<boolean> {
+  const db = await createSupabaseServer();
+  const { data, error } = await db.rpc("shindan_is_admin");
+  return !error && data === true;
+}
+
+export type AdminReport = {
+  reportId: number;
+  quizId: string;
+  title: string;
+  hidden: boolean;
+  reason: ReportReason;
+  detail: string;
+  resolved: boolean;
+  createdAt: string;
+};
+
+export async function listReports(): Promise<AdminReport[]> {
+  const db = await createSupabaseServer();
+  const { data, error } = await db.rpc("shindan_admin_reports");
+  if (error) throw error;
+  return (data ?? []).map((r: Record<string, unknown>) => ({
+    reportId: Number(r.report_id),
+    quizId: String(r.quiz_id),
+    title: String(r.title ?? ""),
+    hidden: Boolean(r.hidden),
+    reason: String(r.reason) as ReportReason,
+    detail: String(r.detail ?? ""),
+    resolved: Boolean(r.resolved),
+    createdAt: String(r.created_at ?? ""),
+  }));
+}
+
+export async function setQuizHidden(id: string, hidden: boolean) {
+  const db = await createSupabaseServer();
+  const { error } = await db.rpc("shindan_admin_set_hidden", { p_quiz_id: id, p_hidden: hidden });
+  if (error) throw error;
+}
+
+export async function resolveReports(id: string) {
+  const db = await createSupabaseServer();
+  const { error } = await db.rpc("shindan_admin_resolve", { p_quiz_id: id });
+  if (error) throw error;
 }

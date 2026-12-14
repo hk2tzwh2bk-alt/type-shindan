@@ -26,10 +26,13 @@ vi.mock("@/lib/db", () => ({
     return true;
   },
   getPublishedQuiz: async () => null,
+  REPORT_REASONS: { rights: "", offensive: "", personal: "", other: "" },
+  reportQuiz: async (id: string) => id === "exists",
 }));
 
 const { POST } = await import("@/app/api/quizzes/route");
 const { PUT, DELETE } = await import("@/app/api/quizzes/[id]/route");
+const { POST: REPORT } = await import("@/app/api/quizzes/[id]/report/route");
 
 const req = (method: string, body?: unknown) =>
   new Request("http://localhost/api/quizzes", {
@@ -73,6 +76,13 @@ describe("API", () => {
     expect((await POST(req("POST", withImage("https://evil.example.com/a.png")))).status).toBe(400);
     const ok = "https://proj.supabase.co/storage/v1/object/public/shindan-type-images/alice/1.webp";
     expect((await POST(req("POST", withImage(ok)))).status).toBe(201);
+  });
+
+  it("報告: 理由が必要で、存在しない診断は 404", async () => {
+    currentUser = null;
+    expect((await REPORT(req("POST", { reason: "rights" }), ctx("exists"))).status).toBe(200);
+    expect((await REPORT(req("POST", { reason: "x" }), ctx("exists"))).status).toBe(400);
+    expect((await REPORT(req("POST", { reason: "other" }), ctx("nope"))).status).toBe(404);
   });
 
   it("作成者以外は編集も削除もできない", async () => {

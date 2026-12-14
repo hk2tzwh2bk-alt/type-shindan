@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getPublishedQuiz } from "@/lib/db";
 import { QuizPlayer } from "@/components/QuizPlayer";
+import { ReportButton } from "@/components/ReportButton";
+import { SAMPLES } from "@/lib/samples";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -24,6 +26,11 @@ export default async function QuizPage({ params }: Props) {
   return (
     <main className="mx-auto max-w-2xl px-5 py-10 sm:py-16">
       <QuizPlayer def={def} quizId={id} />
+      {!(id in SAMPLES) && (
+        <div className="mt-16 text-right">
+          <ReportButton quizId={id} />
+        </div>
+      )}
     </main>
   );
 }

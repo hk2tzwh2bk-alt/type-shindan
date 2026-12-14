@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPublishedQuiz } from "@/lib/db";
 import { ShareBox } from "@/components/ShareBox";
+import { ReportButton } from "@/components/ReportButton";
+import { SAMPLES } from "@/lib/samples";
 
 type Props = {
   params: Promise<{ id: string; typeId: string }>;
@@ -69,6 +71,11 @@ export default async function ResultPage(props: Props) {
           </Link>
         </div>
       </div>
+      {!(id in SAMPLES) && (
+        <div className="mt-16 text-right">
+          <ReportButton quizId={id} />
+        </div>
+      )}
     </main>
   );
 }

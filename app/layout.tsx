@@ -55,11 +55,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </header>
         <div className="flex-1">{children}</div>
         <footer className="mx-auto flex w-full max-w-5xl flex-wrap gap-x-6 gap-y-1 px-5 py-10 text-xs text-mute">
-          {process.env.NEXT_PUBLIC_REPORT_URL && (
-            <a href={process.env.NEXT_PUBLIC_REPORT_URL} className="underline underline-offset-2">
-              不適切な診断を報告する
-            </a>
-          )}
+          <Link href="/terms" className="underline underline-offset-2">
+            利用規約
+          </Link>
         </footer>
       </body>
     </html>

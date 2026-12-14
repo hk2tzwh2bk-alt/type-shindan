@@ -47,7 +47,6 @@ DBを設定しなくても、サンプル診断(`/q/sample-asagohan`, `/q/sample
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
    - `NEXT_PUBLIC_SITE_URL`(任意。独自ドメインを使う場合。OGPの絶対URLに使う)
-   - `NEXT_PUBLIC_REPORT_URL`(任意。不適切な診断の報告先。設定するとフッターに報告リンクが出る)
 3. Deploy
 
 ### Googleログインの設定
@@ -58,7 +57,7 @@ DBを設定しなくても、サンプル診断(`/q/sample-asagohan`, `/q/sample
 
 ## 採点の仕組み
 
-1. 生の点数:5段階は `points × |a| / 2` を「そう思う」側か「そう思わない」側のタイプへ。選択肢は選んだ選択肢の点数をそのまま
+1. 生の点数:5段階は各タイプに `点数 × 回答(+2〜−2) / 2`。選択肢は選んだ選択肢の点数をそのまま
 2. 標準化(`standardize`):ランダム回答での平均 μ と標準偏差 σ で z 値にする。σ=0 のタイプは到達不能として判定から外す
 3. バランス補正(`balance`):補正値 b を足す。b は保存時に、出現率が 1/K に近づくよう反復して求める
 4. 最大のタイプを結果にする。差が 1e-9 未満は同点で、`tieRule` に従う
@@ -73,5 +72,10 @@ DBを設定しなくても、サンプル診断(`/q/sample-asagohan`, `/q/sample
 ## まだやっていないこと
 
 - 実際の回答データの集計(`results` テーブル)
-- OGP画像の自動生成、タイプ画像
-- 管理者が不適切な診断を非公開にする画面(今はSupabaseのテーブルで `published` を false にする)
+- OGP画像の自動生成
+
+## 運営
+
+- 報告は `/admin` で確認し、診断を非表示にできる。マイページに「報告を確認」が出る
+- 運営にする人は、Supabase の SQL Editor で追加する:
+  `insert into public.shindan_admins (user_id) values ('<auth.users の id>');`
